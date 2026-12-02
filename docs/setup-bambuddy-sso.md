@@ -82,7 +82,11 @@ Or from a laptop, with the production `SUPABASE_URL` and `SUPABASE_SECRET_KEY` i
 node scripts/register-bambuddy-client.ts
 ```
 
-It prints the client id, the secret, the client type and the auth method. Check they read `confidential` and `client_secret_post`.
+It prints the client id, the secret, the client type and the auth method. Check they read
+`confidential` and `client_secret_post`. If the app was added in the Dashboard with the default
+method, run it too: it switches that app to `client_secret_post` and keeps its id and secret.
+Supabase → Logs → Auth showing `client is registered for 'client_secret_basic'` on `/oauth/token`
+means exactly this.
 
 ## 4. Tell the site the client id
 
@@ -172,7 +176,9 @@ Signed in to Bambuddy as an admin:
 
    4. The last line must show `HTTP/2 302` and a `location` ending in
       `?oidc_error=token_exchange_...`. Supabase → Logs → Auth shows the hook's 403 ("Bambuddy is
-      for EIC members."). If `echo` printed Supabase's error instead of a URL, the id is wrong or
+      for EIC members."). Only that 403 makes it a pass: `invalid authentication method` in the
+      log means the token request never reached the hook (step 3's auth method), so fix it and
+      repeat the test. If `echo` printed Supabase's error instead of a URL, the id is wrong or
       more than 10 minutes old: start again from step 2. A `401` with `Authentication required`
       comes from Bambuddy before its callback runs: check the URL `echo` printed.
 

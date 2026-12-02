@@ -8,7 +8,8 @@
  * Reads SUPABASE_URL and SUPABASE_SECRET_KEY from .env or the environment. Prints the client
  * id (BAMBUDDY_OAUTH_CLIENT_ID on Vercel) and the client secret, which Supabase shows only
  * this once: paste it into Bambuddy and nowhere else. When an app with this redirect URI
- * exists already, it prints that app's id and changes nothing.
+ * exists already, it prints that app's id, and switches it to client_secret_post if it uses
+ * another method (an app added in the Dashboard gets client_secret_basic); nothing else changes.
  *
  * The app is confidential with client_secret_post, because Bambuddy sends its secret in the
  * form body (Supabase's default for confidential apps, client_secret_basic, would fail).
@@ -56,8 +57,25 @@ const existing = list.clients.find((client) => client.redirect_uris.includes(red
 if (existing) {
 	console.log(`An OAuth app for ${redirectUri} exists already: ${existing.client_name}.`);
 	console.log(`Client id: ${existing.client_id}`);
-	console.log(`Token endpoint auth method: ${existing.token_endpoint_auth_method} (Bambuddy needs client_secret_post)`);
-	console.log('Nothing changed. Lost the secret? Regenerate it in Authentication > OAuth Apps.');
+	if (existing.token_endpoint_auth_method === 'client_secret_post') {
+		console.log('Token endpoint auth method: client_secret_post. Nothing changed.');
+		console.log('Lost the secret? Regenerate it in Authentication > OAuth Apps.');
+		process.exit(0);
+	}
+	// Created in the Dashboard with its default (client_secret_basic): Supabase refuses
+	// Bambuddy's token request. Switch the method; the client id and secret stay the same.
+	const { data: updated, error: updateError } = await supabase.auth.admin.oauth.updateClient(existing.client_id, {
+		redirect_uris: existing.redirect_uris,
+		token_endpoint_auth_method: 'client_secret_post'
+	});
+	if (updateError || !updated) {
+		console.error(`Could not switch it to client_secret_post: ${updateError?.message ?? 'no answer'}`);
+		process.exit(1);
+	}
+	console.log(
+		`Token endpoint auth method: was ${existing.token_endpoint_auth_method}, now ${updated.token_endpoint_auth_method}.`
+	);
+	console.log('The client id and secret are unchanged: nothing to change in Bambuddy or on Vercel.');
 	process.exit(0);
 }
 
