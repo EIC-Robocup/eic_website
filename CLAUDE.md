@@ -146,4 +146,12 @@ Dark only. "Simple, with a drafting table's craft." Tokens are Tailwind utilitie
 ## Git
 
 Short commit messages with a prefix: `feat:`, `fix:`, `change:`, `perf:`, `refactor:`, `docs:`,
-`chore:`. Example: `feat: add project editor`.
+`chore:`. Example: `feat: add project editor`. One line; add a body only when it is really needed.
+
+Pull request descriptions: as short as possible. Only a few bullets of what changed, and setup
+steps if any. No testing reports or long explanations.
+
+No AI attribution anywhere: no Co-Authored-By trailers, no "Generated with" lines or footers in
+commits, pull requests or comments (`.claude/settings.json` turns off Claude Code's own).
+
+Branch names say what the work is: `feat/member-accounts`, `fix/login-limits`.
