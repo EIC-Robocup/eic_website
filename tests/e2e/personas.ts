@@ -1,7 +1,8 @@
 /**
  * Who the browser tests sign in as. Each persona gets its own `vite dev` server, signed in
  * as its email through DEV_AUTH_EMAIL, on its own port (playwright.config.ts). The accounts
- * are made by setup.sql; owner@example.com is the ADMIN_EMAILS owner.
+ * are made by setup.sql; owner@example.com is the ADMIN_EMAILS owner. The visitor has no email:
+ * its server runs without DEV_AUTH_EMAIL, so nobody is signed in there.
  */
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,8 @@ export const PERSONAS = [
 	{ name: 'editor', email: 'editor@example.com', port: 5303 },
 	{ name: 'owner', email: ADMIN_EMAILS, port: 5304 },
 	{ name: 'writer', email: 'writer@example.com', port: 5305 },
-	{ name: 'nobody', email: 'nobody@example.com', port: 5306 }
+	{ name: 'nobody', email: 'nobody@example.com', port: 5306 },
+	{ name: 'visitor', email: '', port: 5307 }
 ] as const;
 
 let url: string | undefined;

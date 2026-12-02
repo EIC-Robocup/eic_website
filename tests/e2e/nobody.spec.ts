@@ -17,4 +17,14 @@ test('/admin/bambuddy asks to sign in first', async () => {
 	expect(res.headers()['location']).toMatch(/^\/admin\/login\?next=%2Fadmin%2Fbambuddy/);
 });
 
+test('signed in with no access, Bambuddy sign in is refused on a page', async () => {
+	const { page } = shared;
+	const res = await page.goto('/admin/oauth/authorize?authorization_id=abc-123_XYZ');
+	expect(res?.status()).toBe(200);
+	expect(new URL(page.url()).pathname).toBe('/admin/oauth/authorize');
+	await expect(page.locator('h1')).toHaveText('Bambuddy is for EIC members');
+	await expect(page.locator('main')).toContainText('nobody@example.com has no access to EIC Chula');
+	await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+});
+
 noBrowserErrors(shared);

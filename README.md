@@ -57,6 +57,8 @@ Do these in order:
 1. [Set up Supabase](docs/setup-supabase.md): project, GitHub integration, merging `feat/v1`
    into `main`, starter content, sign in providers.
 2. [Set up Vercel](docs/setup-vercel.md): import the repo, environment variables, domain.
+3. Optional: [Bambuddy single sign on](docs/setup-bambuddy-sso.md), so members sign in to the
+   print farm with their EIC Chula account.
 
 ## Scripts
 
@@ -88,15 +90,17 @@ pnpm test:e2e     # browser tests, wipes and seeds the local database
 
 Unit tests (Vitest) are in `tests/unit`. They cover the access rules, which are pure functions:
 `src/lib/permissions.ts` (who may give which role), `src/lib/server/admin-routes.ts` (which
-admin routes a role opens) and `src/lib/access-rules.ts` (who may change or remove a sign in).
+admin routes a role opens) and `src/lib/access-rules.ts` (who may change or remove a sign in),
+plus `src/lib/server/bambuddy-sso.ts` (which addresses Bambuddy sign in may send a browser to).
 
 Browser tests (Playwright) are in `tests/e2e`, one file per persona: member, legacy (an editor
 on the old editors list), editor, owner (in `ADMIN_EMAILS`), writer (a custom role with one
-permission) and nobody (no role). They need Postgres 16 for `scripts/local-db.sh` and Chromium,
-which `pnpm exec playwright install chromium` downloads once. A run:
+permission), nobody (signed in with no role) and visitor (not signed in). They need Postgres 16
+for `scripts/local-db.sh` and Chromium, which `pnpm exec playwright install chromium` downloads
+once. A run:
 
-1. starts one `vite dev` server per persona on ports 5301 to 5306, signed in as that persona
-   through `DEV_AUTH_EMAIL`, with `ADMIN_EMAILS=owner@example.com`,
+1. starts one `vite dev` server per persona on ports 5301 to 5307, signed in as that persona
+   through `DEV_AUTH_EMAIL` (the visitor's has none), with `ADMIN_EMAILS=owner@example.com`,
 2. resets the local database (`scripts/local-db.sh reset --seed`: migrations and starter
    content) and adds the test accounts in `tests/e2e/setup.sql`,
 3. runs the personas one after another, each in one browser page.
@@ -124,7 +128,7 @@ src/
   lib/server/           database, auth, storage, markdown, queries, rate limits
   hooks.server.ts       auth, the admin guard, cache and security headers
 static/images/          site photos and drawings (with their smaller copies)
-scripts/                migrate, seed, resize-images, local-db.sh
+scripts/                migrate, seed, resize-images, local-db.sh, register-bambuddy-client
 tests/unit/             unit tests (Vitest)
 tests/e2e/              browser tests (Playwright), one file per persona
 supabase/

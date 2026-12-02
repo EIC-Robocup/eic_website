@@ -41,4 +41,14 @@ test('writer without bambuddy.use gets 403 on Bambuddy', async () => {
 	expect(res.status()).toBe(403);
 });
 
+test('writer gets the Bambuddy refusal page, not a redirect', async () => {
+	const { page } = shared;
+	const res = await page.goto('/admin/oauth/authorize?authorization_id=abc-123_XYZ');
+	expect(res?.status()).toBe(200);
+	expect(new URL(page.url()).pathname).toBe('/admin/oauth/authorize');
+	await expect(page.locator('h1')).toHaveText('Bambuddy is for EIC members');
+	await expect(page.locator('main')).toContainText('Member role');
+	await expect(page.locator('main')).toContainText('Signed in as writer@example.com');
+});
+
 noBrowserErrors(shared);

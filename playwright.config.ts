@@ -37,9 +37,13 @@ export default defineConfig({
 		stdout: 'ignore',
 		stderr: 'pipe',
 		env: {
+			// Empty for the visitor: an empty value also wins over DEV_AUTH_EMAIL in .env.
 			DEV_AUTH_EMAIL: persona.email,
 			ADMIN_EMAILS,
 			DATABASE_URL: databaseUrl(),
+			// The defaults the specs expect, whatever .env says.
+			BAMBUDDY_URL: '',
+			BAMBUDDY_OAUTH_CLIENT_ID: '',
 			// Servers run side by side: each prebundles its dependencies in its own folder.
 			EIC_VITE_CACHE_DIR: `node_modules/.vite-e2e/${persona.name}`
 		}

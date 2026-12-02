@@ -3,6 +3,15 @@ import { action, anyMemberWithoutEmail, expect, noBrowserErrors, personForm, per
 
 const shared = personaPage();
 
+const AUTHORIZE = '/admin/oauth/authorize?authorization_id=abc-123_XYZ';
+
+test('old-list editor is asked to join the People page before Bambuddy sign in', async () => {
+	// Supabase's token hook goes by the People page only, so approving would fail there.
+	const { page } = shared;
+	await page.goto(AUTHORIZE);
+	await expect(page.locator('h1')).toHaveText('Add yourself to the People page');
+});
+
 test("old-list editor can't put own email on an owner's row", async ({ db }) => {
 	const { page } = shared;
 	const owner2 = await personId(db, 'owner2@example.com');
@@ -37,6 +46,12 @@ test('old-list editor moves themselves onto their entry', async ({ db }) => {
 	await expect.poll(async () => (await db`select role_id from people where id = ${empty}`)[0].role_id).toBe('editor');
 	const [left] = await db`select count(*)::int as n from editors where email = 'legacy2@example.com'`;
 	expect(left.n).toBe(0);
+});
+
+test('on the People page, the editor gets past the Bambuddy check', async () => {
+	const { page } = shared;
+	await page.goto(AUTHORIZE);
+	await expect(page.locator('h1')).toHaveText('Bambuddy sign in is not set up');
 });
 
 noBrowserErrors(shared);

@@ -342,6 +342,13 @@ Either way, set `DEV_AUTH_EMAIL=you@example.com` and `ADMIN_EMAILS=you@example.c
 to skip sign in during `pnpm dev` (ignored in production builds). `ADMIN_EMAILS` is what makes
 that address an owner on a fresh database, where nobody has access yet.
 
+## 10. Bambuddy single sign on (optional)
+
+Members can sign in to the print farm (Bambuddy) with their EIC Chula account, through
+Supabase's OAuth server and the site's `/admin/oauth/authorize` page. It needs a signing key
+change, the OAuth server, a registered app and an Auth hook: follow
+[setup-bambuddy-sso.md](setup-bambuddy-sso.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |

@@ -13,6 +13,8 @@ type Rule = readonly Permission[] | 'signed-in';
 const RULES: readonly [route: string, rule: Rule][] = [
 	['/admin/(app)/[...rest]', 'signed-in'],
 	['/admin/(app)/bambuddy', ['bambuddy.use']],
+	// Bambuddy single sign on: a page without actions, whose load checks bambuddy.use itself.
+	['/admin/oauth/authorize', ['bambuddy.use']],
 	['/admin/(app)/pages', ['pages.edit']],
 	['/admin/(app)/projects', ['projects.edit']],
 	['/admin/(app)/posts', ['posts.edit']],

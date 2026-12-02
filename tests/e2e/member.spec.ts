@@ -37,6 +37,24 @@ test('/admin/bambuddy forwards to the farm', async () => {
 	expect(res.headers()['location']).toBe('https://bambu-farm.eicchula.club/');
 });
 
+test('Bambuddy sign in with a bad request id is an error page', async () => {
+	const { page } = shared;
+	for (const query of ['', '?authorization_id=', '?authorization_id=not%20valid', `?authorization_id=${'x'.repeat(129)}`]) {
+		const res = await page.goto(`/admin/oauth/authorize${query}`);
+		expect(res?.status()).toBe(400);
+		await expect(page.locator('main')).toContainText('This sign in link is not valid');
+	}
+});
+
+test('Bambuddy sign in says so when it is not set up, and is never cached', async () => {
+	const { page } = shared;
+	const res = await page.goto('/admin/oauth/authorize?authorization_id=abc-123_XYZ');
+	expect(res?.status()).toBe(200);
+	expect(res?.headers()['cache-control']).toBe('private, no-store');
+	expect(new URL(page.url()).pathname).toBe('/admin/oauth/authorize');
+	await expect(page.locator('h1')).toHaveText('Bambuddy sign in is not set up');
+});
+
 test('member POST to people save is 403 with a JSON message', async ({ db }) => {
 	const r = await action(shared.page, '/admin/people?/save', await personForm(db, await personId(db, 'member@example.com'), { name: 'Hacked' }));
 	expect(r.status).toBe(403);

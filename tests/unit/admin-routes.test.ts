@@ -15,6 +15,7 @@ describe('routeRule', () => {
 		expect(routeRule('/admin/(app)/pages/[page]')).toEqual(['pages.edit']);
 		expect(routeRule('/admin/(app)/media/[id]/usage')).toEqual(['media.manage']);
 		expect(routeRule('/admin/(app)/bambuddy')).toEqual(['bambuddy.use']);
+		expect(routeRule('/admin/oauth/authorize')).toEqual(['bambuddy.use']);
 	});
 
 	it('matches prefixes only at segment boundaries', () => {
@@ -54,6 +55,8 @@ describe('allowsRoute', () => {
 		expect(allowsRoute(writer.permissions, '/admin/(app)/posts/[id]')).toBe(true);
 		expect(allowsRoute(writer.permissions, '/admin/(app)/projects')).toBe(false);
 		expect(allowsRoute(writer.permissions, '/admin/(app)/bambuddy')).toBe(false);
+		expect(allowsRoute(member.permissions, '/admin/oauth/authorize')).toBe(true);
+		expect(allowsRoute(writer.permissions, '/admin/oauth/authorize')).toBe(false);
 		expect(allowsRoute(editor.permissions, '/admin/(app)/settings')).toBe(true);
 	});
 

@@ -4,6 +4,15 @@ import { action, anyMemberWithoutEmail, expect, noBrowserErrors, personForm, per
 
 const shared = personaPage();
 
+const AUTHORIZE = '/admin/oauth/authorize?authorization_id=abc-123_XYZ';
+
+test('ADMIN_EMAILS owner with no People entry is asked to add one for Bambuddy', async () => {
+	const { page } = shared;
+	await page.goto(AUTHORIZE);
+	await expect(page.locator('h1')).toHaveText('Add yourself to the People page');
+	await expect(page.locator('main')).toContainText('owner@example.com isn’t on it');
+});
+
 test('owner gets full dashboard', async () => {
 	const { page } = shared;
 	await page.goto('/admin');
@@ -78,6 +87,12 @@ test('owner adds own email as Owner', async ({ db }) => {
 	expect(r.status).toBe(200);
 	const [row] = await db`select role_id from people where id = ${own}`;
 	expect(row.role_id).toBe('owner');
+});
+
+test('with an Owner entry, the owner gets past the Bambuddy check', async () => {
+	const { page } = shared;
+	await page.goto(AUTHORIZE);
+	await expect(page.locator('h1')).toHaveText('Bambuddy sign in is not set up');
 });
 
 test('owner demotes another owner', async ({ db }) => {
