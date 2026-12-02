@@ -71,7 +71,7 @@ Do these in order:
 | `pnpm test:e2e` | Browser tests (Playwright) on the local database, see "Tests" below |
 | `pnpm build` / `pnpm preview` | Production build and local preview |
 | `pnpm preview:vercel` | Preview the production build the way Vercel runs it (no `require()` of ES modules). Run it after adding a server dependency |
-| `pnpm db:generate` | Write a migration for changes to `src/lib/server/db/schema.ts` |
+| `pnpm db:generate` | Write a migration for changes to the schema in `src/lib/server/db/schema/` |
 | `pnpm db:migrate` | Apply pending migrations to `DATABASE_URL` (`--dry-run` lists them) |
 | `pnpm db:seed` | Load the starter content in `supabase/seed.sql` (refuses on a seeded database; `--force` adds missing rows) |
 | `pnpm db:studio` | Drizzle Studio (set `DATABASE_URL_SESSION` to the session pooler URI with `?sslmode=require` at the end) |
@@ -145,9 +145,9 @@ Contributor notes (conventions, SvelteKit 3 differences, design rules) are in
 
 ## Changing the database
 
-Edit `src/lib/server/db/schema.ts`, run `pnpm db:generate`, commit the new migration and open a
-pull request into `main`. The Supabase GitHub integration applies it when the pull request is
-merged. Never edit a migration that is already merged; for hand-written SQL, run
+Edit the tables in `src/lib/server/db/schema/`, run `pnpm db:generate`, commit the new migration
+and open a pull request into `main`. The Supabase GitHub integration applies it when the pull
+request is merged. Never edit a migration that is already merged; for hand-written SQL, run
 `pnpm exec drizzle-kit generate --custom --name=xyz`. More in the
 [Supabase guide](docs/setup-supabase.md#8-changing-the-database-later).
 

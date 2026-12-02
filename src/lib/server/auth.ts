@@ -3,7 +3,7 @@ import { eq, getTableName, sql, type Column, type SQL } from 'drizzle-orm';
 import { ADMIN_EMAILS } from '$app/env/private';
 import { PERMISSIONS, can, canAny, isPermission, type Permission } from '#lib/permissions.ts';
 import { db } from './db';
-import { editors, people } from './db/schema';
+import { editors, people } from './db/schema.ts';
 
 /** A role with the permissions it gives (every permission for an all_permissions role). */
 export type RoleInfo = {

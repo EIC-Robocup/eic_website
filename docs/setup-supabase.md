@@ -13,7 +13,7 @@ about 30 minutes. Do the [Vercel guide](./setup-vercel.md) after this one. Step 
 
 ## How the pieces fit
 
-- `src/lib/server/db/schema.ts` (Drizzle) is the source of truth for the database.
+- `src/lib/server/db/schema/` (Drizzle, one file per area) is the source of truth for the database.
 - `pnpm db:generate` turns schema changes into SQL files in `supabase/migrations/`.
 - When those files are merged into `main`, the **Supabase GitHub integration** applies them to
   the production database. Nobody runs SQL by hand.
@@ -308,7 +308,8 @@ email to their People entry. That moves them for good.
 
 ## 8. Changing the database later
 
-1. Edit `src/lib/server/db/schema.ts`.
+1. Edit the tables in `src/lib/server/db/schema/`. A new file there also needs a line in
+   `src/lib/server/db/schema.ts`, which re-exports them all.
 2. Run `pnpm db:generate`. It writes a new file in `supabase/migrations/` (and updates
    `supabase/migrations/meta/`). Commit both.
 3. Open a pull request into `main`. With Pro branching on, a preview database tests it.

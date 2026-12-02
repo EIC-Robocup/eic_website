@@ -1,7 +1,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { DATABASE_URL, POSTGRES_URL } from '$app/env/private';
-import * as schema from './schema';
+import * as schema from './schema.ts';
 
 /**
  * The connection string: DATABASE_URL, or POSTGRES_URL as set by the Supabase

@@ -13,7 +13,7 @@ pnpm check          # svelte-kit sync + svelte-check (must be 0 errors)
 pnpm test           # unit tests (Vitest, tests/unit)
 pnpm test:e2e       # browser tests (Playwright); wipes the scripts/local-db.sh database
 pnpm build          # production build (adapter-vercel)
-pnpm db:generate    # schema.ts -> new SQL migration in supabase/migrations
+pnpm db:generate    # schema changes -> new SQL migration in supabase/migrations
 pnpm db:migrate     # apply migrations to DATABASE_URL
 pnpm db:seed        # load supabase/seed.sql into DATABASE_URL (first-time content)
 pnpm preview:vercel # preview the build the way Vercel runs it (no require() of ES modules)
@@ -45,11 +45,13 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 
 ## Layout of the code
 
-- `src/lib/server/db/schema.ts`: the database schema, the single source of truth. Every table has
-  RLS enabled with no policies: the app connects directly as the database owner, so Supabase's
-  public Data API can't touch the tables. After changing it run `pnpm db:generate` and commit the
-  new migration. Never edit a generated migration; write a custom one with
-  `pnpm exec drizzle-kit generate --custom --name=xyz`.
+- `src/lib/server/db/schema/`: the database schema, the single source of truth, one file per
+  area (`accounts.ts`, `people.ts`, `projects.ts`, `posts.ts`, `lists.ts`, ...). Import tables and
+  types from `#lib/server/db/schema.ts`, which re-exports every file; a new file needs a line
+  there (a unit test checks). Every table has RLS enabled with no policies: the app connects
+  directly as the database owner, so Supabase's public Data API can't touch the tables. After
+  changing it run `pnpm db:generate` and commit the new migration. Never edit a generated
+  migration; write a custom one with `pnpm exec drizzle-kit generate --custom --name=xyz`.
 - `src/lib/content/sections.ts`: editable page sections (fields + designed default copy).
   Public pages read them through `getPageSections(page)` from `#lib/server/content.ts`; the admin
   Pages editor renders forms from the same field definitions.

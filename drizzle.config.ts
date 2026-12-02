@@ -19,7 +19,7 @@ import { defineConfig } from 'drizzle-kit';
 const url = process.env.DATABASE_URL_SESSION ?? process.env.DATABASE_URL;
 
 export default defineConfig({
-	schema: './src/lib/server/db/schema.ts',
+	schema: './src/lib/server/db/schema',
 	out: './supabase/migrations',
 	dialect: 'postgresql',
 	migrations: { prefix: 'supabase' },

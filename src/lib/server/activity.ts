@@ -1,5 +1,5 @@
 import { db } from './db';
-import { activity } from './db/schema';
+import { activity } from './db/schema.ts';
 import type { SessionAccount } from './auth';
 import { clip } from '#lib/utils.js';
 
