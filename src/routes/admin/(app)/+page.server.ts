@@ -81,6 +81,22 @@ type DashboardEdit = {
 	href: string | null;
 };
 
+/** Which permission shows each kind of edit in Recent edits (types from the logActivity calls). */
+const ACTIVITY_PERMISSIONS: Record<string, Permission> = {
+	post: 'posts.edit',
+	project: 'projects.edit',
+	page: 'pages.edit',
+	person: 'people.edit',
+	team: 'people.edit',
+	achievement: 'lists.edit',
+	publication: 'lists.edit',
+	archive: 'lists.edit',
+	sponsor: 'lists.edit',
+	media: 'media.manage',
+	message: 'inbox.manage',
+	editor: 'settings.view'
+};
+
 /** Which permission each dashboard number needs. */
 const COUNT_PERMISSIONS = {
 	projects: 'projects.edit',
@@ -107,7 +123,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 		const canDrafts = can(permissions, 'posts.edit');
 		const [c, activity, d] = await Promise.all([
 			getDashboardCounts(),
-			listRecentActivity(8),
+			listRecentActivity(
+				8,
+				Object.keys(ACTIVITY_PERMISSIONS).filter((type) => can(permissions, ACTIVITY_PERMISSIONS[type]))
+			),
 			canDrafts ? listDraftPosts(5) : Promise.resolve([])
 		]);
 		// Only the numbers for lists this role can open.

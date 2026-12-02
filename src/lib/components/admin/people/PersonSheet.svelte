@@ -353,6 +353,22 @@
 								/>
 							{/snippet}
 						</FormField>
+						{#if draft.kind === 'alumni' && draft.roleId}
+							<div class="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-line bg-surface-200 px-3 py-2">
+								<p class="m-0 min-w-0 flex-[1_1_180px] text-[13px] leading-5 text-ink-muted">
+									Alumni usually don’t need to sign in any more.
+								</p>
+								<AdminButton
+									variant="outline"
+									onclick={() => {
+										draft.roleId = '';
+										accessTouched = true;
+									}}
+								>
+									Remove role
+								</AdminButton>
+							</div>
+						{/if}
 						<FormField label="Role" error={errors.roleId} hint={accessHint}>
 							{#snippet children(attrs)}
 								<Select.Root
