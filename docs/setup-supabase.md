@@ -308,8 +308,8 @@ email to their People entry. That moves them for good.
 
 ## 8. Changing the database later
 
-1. Edit the tables in `src/lib/server/db/schema/`. A new file there also needs a line in
-   `src/lib/server/db/schema.ts`, which re-exports them all.
+1. Edit the tables in `src/lib/server/db/schema/`. A new file of tables there also needs a line
+   in `src/lib/server/db/schema.ts`, which re-exports them all.
 2. Run `pnpm db:generate`. It writes a new file in `supabase/migrations/` (and updates
    `supabase/migrations/meta/`). Commit both.
 3. Open a pull request into `main`. With Pro branching on, a preview database tests it.

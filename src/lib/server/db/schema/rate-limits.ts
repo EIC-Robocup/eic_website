@@ -1,9 +1,9 @@
 import { index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 /**
- * Fixed window counters for limits that must hold across server instances: sign in emails and
- * codes (see #lib/server/rate-limit.ts). Keys carry hashes, never raw addresses. Rows older
- * than a day are deleted by the daily /api/health cron.
+ * Fixed window counters for limits that must hold across server instances, such as sign in
+ * emails and codes (see #lib/server/rate-limit.ts). Keys carry hashes, never raw addresses.
+ * Rows older than a day are deleted by the daily /api/health cron.
  */
 export const rateLimits = pgTable(
 	'rate_limits',

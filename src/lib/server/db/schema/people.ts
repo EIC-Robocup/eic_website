@@ -1,6 +1,15 @@
 /** The People page: teams and people. A person with an email and a role can sign in. */
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+	boolean,
+	check,
+	index,
+	integer,
+	pgTable,
+	text,
+	timestamp,
+	uuid
+} from 'drizzle-orm/pg-core';
 import { roles } from './accounts.ts';
 import { createdAt, updatedAt } from './columns.ts';
 

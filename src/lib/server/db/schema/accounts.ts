@@ -1,4 +1,7 @@
-/** Signing in: roles and their permissions, and the old editors list. People get a role in people.ts. */
+/**
+ * Signing in: roles, their permissions and the old editors list. A person's role is
+ * people.role_id (people.ts).
+ */
 import { sql } from 'drizzle-orm';
 import {
 	boolean,

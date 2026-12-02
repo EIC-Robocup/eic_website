@@ -92,6 +92,8 @@ Unit tests (Vitest) are in `tests/unit`. They cover the access rules, which are 
 `src/lib/permissions.ts` (who may give which role), `src/lib/server/admin-routes.ts` (which
 admin routes a role opens) and `src/lib/access-rules.ts` (who may change or remove a sign in),
 plus `src/lib/server/bambuddy-sso.ts` (which addresses Bambuddy sign in may send a browser to).
+They also check the schema: every table in `src/lib/server/db/schema/` is re-exported from
+`schema.ts` and has row level security enabled.
 
 Browser tests (Playwright) are in `tests/e2e`, one file per persona: member, legacy (an editor
 on the old editors list), editor, owner (in `ADMIN_EMAILS`), writer (a custom role with one

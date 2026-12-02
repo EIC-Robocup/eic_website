@@ -47,10 +47,10 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 
 - `src/lib/server/db/schema/`: the database schema, the single source of truth, one file per
   area (`accounts.ts`, `people.ts`, `projects.ts`, `posts.ts`, `lists.ts`, ...). Import tables and
-  types from `#lib/server/db/schema.ts`, which re-exports every file; a new file needs a line
-  there (a unit test checks). Every table has RLS enabled with no policies: the app connects
-  directly as the database owner, so Supabase's public Data API can't touch the tables. After
-  changing it run `pnpm db:generate` and commit the new migration. Never edit a generated
+  types from `#lib/server/db/schema.ts`, which re-exports every table file; a new table file
+  needs a line there (a unit test checks). Every table has RLS enabled with no policies: the app
+  connects directly as the database owner, so Supabase's public Data API can't touch the tables.
+  After changing it run `pnpm db:generate` and commit the new migration. Never edit a generated
   migration; write a custom one with `pnpm exec drizzle-kit generate --custom --name=xyz`.
 - `src/lib/content/sections.ts`: editable page sections (fields + designed default copy).
   Public pages read them through `getPageSections(page)` from `#lib/server/content.ts`; the admin

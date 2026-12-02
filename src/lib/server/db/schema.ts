@@ -1,7 +1,8 @@
 /**
  * Database schema: the single source of truth for the EIC Chula database. The tables live in
  * ./schema/, one file per area; this file re-exports them all, so import tables and types from
- * here. A new file in ./schema/ needs a line below too (tests/unit/schema.test.ts checks).
+ * here. A new file of tables in ./schema/ needs a line below too (tests/unit/schema.test.ts
+ * checks). columns.ts only holds shared column helpers and is left out on purpose.
  *
  * `pnpm db:generate` turns changes in ./schema/ into SQL migrations in supabase/migrations,
  * which the Supabase GitHub integration (or `pnpm db:migrate`) applies.
