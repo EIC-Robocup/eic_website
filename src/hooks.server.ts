@@ -84,6 +84,7 @@ const admin: Handle = async ({ event, resolve }) => {
 		} catch (err) {
 			console.error('Could not look up the account', err);
 			event.locals.account = null;
+			event.locals.accountLookupFailed = true;
 		}
 	}
 

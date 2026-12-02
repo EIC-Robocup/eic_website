@@ -65,7 +65,10 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		bambuddyUrl: origin ? `${origin}/` : null
 	});
 
-	/** Turn the request down at Supabase too (best effort; its redirect is never followed). */
+	/**
+	 * Turn the request down at Supabase (best effort; its redirect is never followed). Only works
+	 * once getAuthorizationDetails has bound the request to this user, so it is used only after.
+	 */
 	const deny = async () => {
 		if (!locals.supabase || !user?.id) return;
 		try {
@@ -76,11 +79,13 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		}
 	};
 
+	// The account lookup failed (database down): say so, rather than refusing a member.
+	if (locals.accountLookupFailed) return notice('unavailable');
 	// Checked before getAuthorizationDetails: for someone who approved before, that call itself
-	// hands out the code.
+	// hands out the code. Nothing is denied at Supabase here: the request isn't bound to this
+	// user yet, and the request simply expires.
 	if (!account || !can(account.permissions, 'bambuddy.use')) {
 		console.warn('Bambuddy sign in refused', account ? `person ${account.personId ?? 'not on People'}` : 'no account');
-		await deny();
 		return notice('refused');
 	}
 	// The role may come from ADMIN_EMAILS or the old editors list, which Supabase's token hook
@@ -88,7 +93,6 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 	try {
 		if (!(await canUseBambuddy(account.email))) {
 			console.warn('Bambuddy sign in refused', `person ${account.personId ?? 'not on People'}: no role on the People page that opens Bambuddy`);
-			await deny();
 			return notice('no-entry');
 		}
 	} catch (err) {
@@ -114,8 +118,10 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 
 	let redirectUrl: string;
 	if ('authorization_id' in details) {
-		if (details.client?.id !== BAMBUDDY_OAUTH_CLIENT_ID) {
-			console.warn('Sign in refused for an app that is not Bambuddy', details.client?.id);
+		// Bambuddy's client, asking to come back to Bambuddy's callback: checked before approving,
+		// so no consent is stored for a request that is then refused.
+		if (details.client?.id !== BAMBUDDY_OAUTH_CLIENT_ID || !bambuddyCallback(details.redirect_uri, origin)) {
+			console.warn('Sign in refused for an app or address that is not Bambuddy', details.client?.id);
 			await deny();
 			return notice('wrong-client');
 		}

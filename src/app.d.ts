@@ -18,6 +18,8 @@ declare global {
 			getUser(): Promise<AuthUser | null>;
 			/** On /admin routes: whoever is signed in with a role (and its permissions), otherwise null. */
 			account: SessionAccount | null;
+			/** Set when the account lookup itself failed (database down), as opposed to no access. */
+			accountLookupFailed?: boolean;
 			/** Set by handleError when a load threw (a 404 or a 5xx), so the CDN never shares the answer. */
 			uncacheable?: boolean;
 		}

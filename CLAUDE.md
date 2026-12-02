@@ -10,6 +10,8 @@ Use Node 24 (`engines` is enforced) and pnpm.
 ```bash
 pnpm dev            # dev server
 pnpm check          # svelte-kit sync + svelte-check (must be 0 errors)
+pnpm test           # unit tests (Vitest, tests/unit)
+pnpm test:e2e       # browser tests (Playwright); wipes the scripts/local-db.sh database
 pnpm build          # production build (adapter-vercel)
 pnpm db:generate    # schema.ts -> new SQL migration in supabase/migrations
 pnpm db:migrate     # apply migrations to DATABASE_URL
@@ -52,9 +54,12 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
   Public pages read them through `getPageSections(page)` from `#lib/server/content.ts`; the admin
   Pages editor renders forms from the same field definitions.
 - `src/lib/permissions.ts`: the permission names code checks (`can`, `canGrant`). Client safe.
+- `src/lib/access-rules.ts`: who may give or take which role (`accessChangeError`, `removeError`).
+  Client safe and unit tested.
 - `src/lib/server/`: `auth.ts` (accounts and roles: `findAccount`, `listRoles`,
-  `requirePermission`, `requireAccount`), `access.ts` (who may give which role),
-  `admin-routes.ts` (the permission each admin route needs), `bambuddy.ts` (the print farm's
+  `requirePermission`, `requireAccount`), `access.ts` (the lock role changes run under),
+  `admin-routes.ts` (the permission each admin route needs), `bambuddy-sso.ts` (Bambuddy single
+  sign on helpers for `/admin/oauth/authorize`), `bambuddy.ts` (the print farm's
   address), `activity.ts`
   (`logActivity` for the dashboard feed), `storage.ts` (the `media` bucket; the browser PUTs
   uploads straight to Storage with a signed URL from `/admin/api/upload`, then calls
@@ -115,7 +120,8 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
   hook refuses non-GET and `/admin/api` requests the account's role doesn't open (403; 401 when
   nobody is signed in). Sidebar links name their permission in `nav.ts`.
 - A new permission: add it to `#lib/permissions.ts`, check it, and give it to roles in a
-  migration. Role changes go through `accessChangeError` in `access.ts`: you can only give a
+  migration. Role changes go through `accessChangeError` in `#lib/access-rules.ts` (pure, unit
+  tested): you can only give a
   role whose permissions are fewer than yours and all yours (`canGrant`), and nobody changes
   their own sign in.
 - Validate every input on the server (valibot or explicit checks). Return `fail(400, {...})` with

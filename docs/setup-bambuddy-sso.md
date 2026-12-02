@@ -82,7 +82,7 @@ Or from a laptop, with the production `SUPABASE_URL` and `SUPABASE_SECRET_KEY` i
 node scripts/register-bambuddy-client.ts
 ```
 
-It prints the client id and secret, and checks the app says `confidential, client_secret_post`.
+It prints the client id, the secret, the client type and the auth method. Check they read `confidential` and `client_secret_post`.
 
 ## 4. Tell the site the client id
 

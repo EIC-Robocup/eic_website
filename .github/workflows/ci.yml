@@ -32,7 +32,8 @@ jobs:
 
   e2e:
     name: Browser tests
-    runs-on: ubuntu-latest
+    # Pinned: this image ships PostgreSQL 16 at /usr/lib/postgresql/16/bin.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -42,11 +43,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The runner image ships PostgreSQL (16 at /usr/lib/postgresql/16/bin) without starting it.
-      # Use the newest one there; the tests reset and seed this database themselves.
+      # The runner image ships PostgreSQL 16 without starting it. The tests reset and seed this
+      # database themselves.
       - name: Start the local database
         run: |
-          PG_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)"
+          PG_BIN=/usr/lib/postgresql/16/bin
           echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
           PG_BIN="$PG_BIN" scripts/local-db.sh start
       - run: pnpm exec playwright install --with-deps chromium
