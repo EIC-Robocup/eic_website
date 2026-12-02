@@ -155,22 +155,26 @@ Signed in to Bambuddy as an admin:
    2. In a private window, open Bambuddy and choose **EIC Chula**. You land on the eicchula.club
       sign in page. Don't sign in. From the address bar, copy the id after
       `authorization_id%3D`.
-   3. Approve with the throwaway session:
+   3. Approve with the throwaway session and call Bambuddy's callback. Type only the id: the
+      snippet takes the `redirect_url` from Supabase's answer (the first answer when Supabase
+      skips consent because this user approved Bambuddy before) and turns its `\u0026` into `&`.
 
       ```bash
       TOKEN=...; ID=...
-      curl -s "$SB/oauth/authorizations/$ID" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN"
-      curl -s -X POST "$SB/oauth/authorizations/$ID/consent" -H "apikey: $KEY" \
-        -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"action":"approve"}'
+      R=$(curl -s "$SB/oauth/authorizations/$ID" -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN")
+      case "$R" in *redirect_url*) ;; *) R=$(curl -s -X POST "$SB/oauth/authorizations/$ID/consent" \
+        -H "apikey: $KEY" -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+        -d '{"action":"approve"}') ;; esac
+      URL=$(printf '%s' "$R" | sed -E 's/.*"redirect_url":"([^"]*)".*/\1/; s/\\u0026/\&/g')
+      echo "$URL"
+      curl -si "$URL" | grep -i -E '^(HTTP|location)'
       ```
 
-      The second answer has a `redirect_url` on Bambuddy's callback. If this user approved
-      Bambuddy before, Supabase skips consent: the first answer has the `redirect_url` and the
-      second says the request is no longer pending. Either way, use the `redirect_url`.
-   4. In the `redirect_url`, change `&` (JSON for `&`) to `&`. Then
-      `curl -si '<redirect_url>' | grep -i '^location'` must show
+   4. The last line must show `HTTP/2 302` and a `location` ending in
       `?oidc_error=token_exchange_...`. Supabase → Logs → Auth shows the hook's 403 ("Bambuddy is
-      for EIC members.").
+      for EIC members."). If `echo` printed Supabase's error instead of a URL, the id is wrong or
+      more than 10 minutes old: start again from step 2. A `401` with `Authentication required`
+      comes from Bambuddy before its callback runs: check the URL `echo` printed.
 
    If it shows `oidc_error=no_linked_account`, or anything else, the hook did not stop the
    token: keep Auto-create users off and find out why before going on. Repeat it with the test
