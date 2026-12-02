@@ -88,8 +88,6 @@ export default defineConfig(({ mode }) => {
 				 * - img, media and connect: posts may show images, videos and 3D models from any
 				 *   https host, and the admin uploads straight to a signed Supabase Storage URL.
 				 * - frame-src: the click-to-play YouTube and Vimeo players only.
-				 * - font-src: the site's own fonts, plus the Vercel Toolbar's (vercel.live and
-				 *   assets.vercel.com), which Vercel shows signed-in team members on the deployments.
 				 * No form-action: sign in with GitHub or Google answers a form post with a redirect
 				 * to Supabase and the provider.
 				 */
@@ -107,7 +105,7 @@ export default defineConfig(({ mode }) => {
 						'style-src': ['self', 'unsafe-inline'],
 						'img-src': ['self', 'data:', 'blob:', 'https:', ...httpStorage],
 						'media-src': ['self', 'blob:', 'https:', ...httpStorage],
-						'font-src': ['self', 'data:', 'https://vercel.live', 'https://assets.vercel.com'],
+						'font-src': ['self', 'data:'],
 						'connect-src': ['self', 'https:', ...httpStorage],
 						'worker-src': ['self', 'blob:'],
 						'frame-src': ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'],
