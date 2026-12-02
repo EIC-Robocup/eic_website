@@ -47,7 +47,7 @@ export const variables = defineEnvVars({
 	},
 	ADMIN_EMAILS: {
 		description:
-			'Comma separated emails that may always sign in to the admin panel and become owners on first sign in.',
+			'Comma separated emails that may always sign in to the admin panel, as owners, whatever the People page says.',
 		schema: optional
 	},
 	BAMBUDDY_URL: {

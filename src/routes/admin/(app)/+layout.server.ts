@@ -45,7 +45,7 @@ export const load: LayoutServerLoad = async ({ locals, url, route, depends }) =>
 	if (!locals.editor) {
 		// Read route.id only here, so editors' layout data isn't reloaded on every navigation.
 		if (!MEMBER_ROUTES.has(route.id ?? '')) redirect(303, '/admin');
-		return { account: locals.account, isEditor: false, counts: null, pageCount: 0 };
+		return { account: locals.account, counts: null, pageCount: 0 };
 	}
 	depends('admin:counts');
 
@@ -57,5 +57,5 @@ export const load: LayoutServerLoad = async ({ locals, url, route, depends }) =>
 		console.error('Could not load the admin counts', err);
 	}
 
-	return { account: locals.editor, isEditor: true, counts, pageCount: PAGE_KEYS.length };
+	return { account: locals.editor, counts, pageCount: PAGE_KEYS.length };
 };

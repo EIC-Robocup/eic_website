@@ -29,7 +29,7 @@ const LOGIN_ERRORS: Record<LoginErrorCode, string> = {
 		'That sign in link has expired, was already used, or was opened in another browser. Request a new one.',
 	auth_failed: 'Sign in did not go through. Try again.',
 	not_configured: 'Sign in is not set up on this site yet.',
-	unavailable: 'We could not check your invite just now. Try again in a minute.',
+	unavailable: 'We could not check your access just now. Try again in a minute.',
 	unverified: 'That account has no verified email address. Verify it with the provider, then try again.'
 };
 
@@ -122,9 +122,9 @@ export async function signOutQuietly(event: Pick<RequestEvent, 'locals' | 'cooki
 
 /**
  * Delete the Supabase user a refused sign in just created. Never throws. Kept whenever a People
- * entry or an old editor row has this email or user id, even with no access: Bambuddy links
- * its accounts to the Supabase user id, so a member whose access comes back must get the same
- * user again.
+ * entry or an old editor row has this email or user id, even with no access, so someone whose
+ * access comes back gets the same Supabase user again (single sign on for Bambuddy, planned,
+ * will rely on that id).
  */
 async function removeUninvitedUser(email: string, userId: string): Promise<void> {
 	const admin = getAdminClient();

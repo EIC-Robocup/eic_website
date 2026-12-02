@@ -108,8 +108,9 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
   adds that email. Never select `email`, `access` or `user_id` in a public query.
 - `locals.account` is anyone signed in who may (members too); `locals.editor` is set only for
   editors and owners. Members may open the dashboard and `/admin/bambuddy` only (the
-  `MEMBER_ROUTES` in the admin layout); the hook answers any other non-GET or API request with
-  403 for them and 401 when nobody is signed in.
+  `MEMBER_ROUTES` in the admin layout). The hook answers every non-GET request and every
+  `/admin/api` request from a member with 403, and with 401 when nobody is signed in, so a
+  page members use can't have form actions until the hook allows them.
 - Call `requireEditor(locals)` (or `requireOwner`) at the top of every admin action and load
   that reads or changes content; `requireAccount(locals)` only for pages members may use. Access
   changes go through `accessChangeError` in `access.ts`: editors give and take Member only, and

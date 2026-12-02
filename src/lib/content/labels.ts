@@ -4,7 +4,6 @@
  */
 import type {
 	AccessLevel,
-	EditorRole,
 	MessageTopic,
 	PersonKind,
 	PostCategory,
@@ -101,11 +100,6 @@ export const MESSAGE_TOPIC_LABELS = {
 export const MESSAGE_TOPIC_OPTIONS = (Object.keys(MESSAGE_TOPIC_LABELS) as MessageTopic[]).map(
 	(value) => ({ value, label: MESSAGE_TOPIC_LABELS[value] })
 );
-
-export const EDITOR_ROLE_LABELS = {
-	owner: 'Owner',
-	editor: 'Editor'
-} as const satisfies Record<EditorRole, string>;
 
 /** `people.access`: what someone may do when they sign in. */
 export const ACCESS_LABELS = {

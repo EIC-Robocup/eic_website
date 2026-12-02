@@ -40,6 +40,8 @@
 		 * can't change an editor's or owner's sign in, and nobody can change their own.
 		 */
 		saved?: { email: string; access: AccessLevel | ''; alwaysOwner: boolean };
+		/** Owners only: emails still on the old editors list, and their role there. */
+		legacyRoles?: Record<string, AccessLevel>;
 		/** After a save, with the person's id. */
 		onsaved?: (id: string) => void;
 		ondeleted?: () => void;
@@ -53,6 +55,7 @@
 		teams,
 		viewer,
 		saved = { email: '', access: '', alwaysOwner: false },
+		legacyRoles = {},
 		onsaved,
 		ondeleted,
 		onclosefocus
@@ -65,9 +68,12 @@
 
 	/* Errors show after the first save attempt and update as the editor fixes them. */
 	let attempted = $state(false);
+	/** Whether the editor picked an access level by hand (then typing an email leaves it alone). */
+	let accessTouched = $state(false);
 	$effect.pre(() => {
 		void draft;
 		attempted = false;
+		accessTouched = false;
 	});
 	const errors = $derived(attempted ? validatePerson(draft).errors : {});
 
@@ -115,17 +121,32 @@
 			? 'This is you. Ask an owner to change your sign in.'
 			: 'Only owners can change an editor’s or owner’s sign in.'
 	);
-	function setEmail(value: string) {
-		const had = draft.email.trim() !== '';
-		const has = value.trim() !== '';
-		draft.email = value;
-		if (!had && has && !draft.access && draft.kind === 'member') draft.access = 'member';
-		if (had && !has) draft.access = '';
+	const typedEmail = $derived(draft.email.trim().toLowerCase());
+	/**
+	 * The access to suggest for an email: the role it has on the old editors list, your own
+	 * access for your own email, what this person had before, else Member for a member.
+	 */
+	function suggestedAccess(email: string): AccessLevel | '' {
+		if (!email) return '';
+		if (Object.hasOwn(legacyRoles, email)) return legacyRoles[email];
+		if (email === viewer.email) return viewer.access;
+		if (saved.access) return saved.access;
+		return draft.kind === 'member' ? 'member' : '';
 	}
+	function setEmail(value: string) {
+		draft.email = value;
+		if (!accessTouched || !value.trim()) draft.access = suggestedAccess(value.trim().toLowerCase());
+	}
+	/** Editors may give Member, and anyone may keep their own level on their own email. */
+	const canPick = (level: AccessLevel) =>
+		canSetAccess(viewer.access, level) || (level === viewer.access && typedEmail === viewer.email);
 	const accessLabel = (access: AccessLevel | '') => (access ? ACCESS_LABELS[access] : 'No access');
 	const accessHint = $derived.by(() => {
 		if (saved.alwaysOwner) return 'Always an owner: this email is in ADMIN_EMAILS.';
-		if (!draft.email.trim()) return 'Add their email to let them sign in.';
+		if (!typedEmail) return 'Add their email to let them sign in.';
+		if (Object.hasOwn(legacyRoles, typedEmail)) {
+			return `On the old editors list as ${ACCESS_LABELS[legacyRoles[typedEmail]]}. Saving moves them here.`;
+		}
 		return ACCESS_HINTS[draft.access || 'none'];
 	});
 </script>
@@ -330,7 +351,10 @@
 									disabled={!draft.email.trim()}
 									bind:value={
 										() => draft.access || 'none',
-										(value: string) => (draft.access = isAccessLevel(value) ? value : '')
+										(value: string) => {
+											draft.access = isAccessLevel(value) ? value : '';
+											accessTouched = true;
+										}
 									}
 								>
 									<Select.Trigger {...attrs} class={selectTriggerClass}>{accessLabel(draft.access)}</Select.Trigger>
@@ -340,7 +364,7 @@
 											<Select.Item
 												value={level}
 												label={ACCESS_LABELS[level]}
-												disabled={!canSetAccess(viewer.access, level)}
+												disabled={!canPick(level)}
 												class="min-h-10"
 											/>
 										{/each}

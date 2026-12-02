@@ -196,7 +196,7 @@ Why: the link goes to the site's `/auth/confirm` page, which asks for one click 
 in. Email scanners such as Microsoft 365 Safe Links open links in emails automatically, and
 would otherwise use up a one-time link before you click it. The 6-digit code is a fallback.
 
-### 5.3 Email delivery (do this before inviting anyone)
+### 5.3 Email delivery (do this before anyone else signs in)
 
 Supabase's built-in email sender only delivers to members of your Supabase organization and
 sends very few emails an hour. For real use, connect your own SMTP provider:
@@ -216,11 +216,12 @@ the editors out. The limits hold across all of Vercel's servers (they are counte
 `rate_limits` table):
 
 - Email links: 20 requests per network every 10 minutes, one per email address a minute and 3
-  an hour, and at most 20 emails an hour for the whole site. Everyone on one network (for
-  example campus Wi-Fi) shares the first limit, which is why it allows a room full of members
-  signing in for the first time. Supabase itself sends one email per address a
-  minute, so the site's own one a minute limit refuses a quick repeat before it reaches
-  Supabase.
+  an hour, and at most 25 emails an hour for the whole site. Members may use 15 of those 25,
+  so owners and editors always have 10 left; past that, a member's request gets the usual
+  answer but no email. Everyone on one network (for example campus Wi-Fi) shares the first
+  limit, which is why it allows a room full of members signing in for the first time.
+  Supabase itself sends one email per address a minute, so the site's own one a minute limit
+  refuses a quick repeat before it reaches Supabase.
 - 6-digit codes: 30 tries per network and 5 per email address every 10 minutes.
 - If Supabase refuses an email for its project limit ("emails per hour", step 3), the site stops
   sending email links for the rest of that hour. Any other refusal from Supabase is logged and
@@ -230,11 +231,11 @@ the editors out. The limits hold across all of Vercel's servers (they are counte
   within a minute says "A sign in email was asked for this address less than a minute ago."
   Over a code limit it says "Too many tries. Wait a few minutes, then try again." GitHub and
   Google sign in have no such limit.
-- The email form answers every address the same way, invited or not: the same message, the
-  same cookies and headers, and always about 1.5 seconds, even when Supabase refuses the
-  email. So the form doesn't reveal who is invited.
+- The email form answers every address the same way, with access or not: the same message,
+  the same cookies and headers, and always about 1.5 seconds, even when Supabase refuses the
+  email. So the form doesn't reveal who can sign in.
 
-Raising Supabase's "emails per hour" doesn't raise the site's 20. That number is
+Raising Supabase's "emails per hour" doesn't raise the site's 25. That number is
 `EMAIL_LIMITS` in `src/routes/admin/login/+page.server.ts`; keep it below Supabase's limit.
 Before many members sign in for the first time (a club meeting, say), point them to **Continue
 with Google** or **GitHub**, which use no email at all, or raise both limits together.

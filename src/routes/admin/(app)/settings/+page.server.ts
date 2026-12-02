@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { dev } from '$app/env';
 import { DEV_AUTH_EMAIL } from '$app/env/private';
 import { readText } from '#lib/components/admin/form-data.ts';
+import { actorStillAllowed, lockOwners } from '#lib/server/access.ts';
 import { logActivity } from '#lib/server/activity.ts';
 import { isBootstrapEmail, listBootstrapEmails, requireEditor, requireOwner } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
@@ -160,10 +161,18 @@ export const actions = {
 		const id = readText(form, 'id', { max: 64 });
 		if (!UUID.test(id)) return fail(400, { message: 'That editor could not be found. Reload the page.' });
 
-		const [target] = await db
-			.delete(editors)
-			.where(and(eq(editors.id, id), ne(editors.email, me.email)))
-			.returning({ email: editors.email, name: editors.name });
+		const outcome = await db.transaction(async (tx) => {
+			// The same locks as the People page, so two owners removing each other can't both win.
+			await lockOwners(tx);
+			if (!(await actorStillAllowed(tx, me))) return 'changed' as const;
+			const [row] = await tx
+				.delete(editors)
+				.where(and(eq(editors.id, id), ne(editors.email, me.email)))
+				.returning({ email: editors.email, name: editors.name });
+			return row ?? null;
+		});
+		if (outcome === 'changed') return fail(409, { message: 'Your access changed. Reload the page and try again.' });
+		const target = outcome;
 		if (!target) return fail(400, { message: 'That editor is no longer on the list, or it is you. Reload the page.' });
 
 		const label = displayName(target);

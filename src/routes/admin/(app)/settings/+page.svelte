@@ -60,7 +60,9 @@
 			padding="none"
 			stacked
 			description={hasLegacy
-				? 'Editors marked “Not on People” were invited before accounts moved to the People page. Add their email to their entry there to move them.'
+				? data.canManage
+					? 'Editors marked “Not on People” were invited before accounts moved to the People page. Add their email to their entry there to move them.'
+					: 'Editors marked “Not on People” were invited before accounts moved to the People page. An owner can move them there.'
 				: 'Editors can change everything on the site. Owners can also give Editor and Owner access.'}
 		>
 			{#if data.accounts.length}
@@ -95,7 +97,11 @@
 											<span class="text-xs leading-[18px] text-ink-muted [overflow-wrap:anywhere] sm:truncate">{@render wrappable(account.email)}</span>
 										{/if}
 										<span class="text-xs leading-[18px] text-ink-muted sm:hidden">
-											{account.lastSignInAt ? `Signed in ${timeAgo(account.lastSignInAt, now, { lower: true })}` : 'Not signed in yet'}
+											{account.lastSignInAt
+												? `Signed in ${timeAgo(account.lastSignInAt, now, { lower: true })}`
+												: account.from === 'config'
+													? 'Sign ins not recorded'
+													: 'Not signed in yet'}
 										</span>
 									</div>
 								</Table.Cell>
@@ -107,13 +113,16 @@
 										<time datetime={isoString(account.lastSignInAt)} title={formatDateTime(account.lastSignInAt)}>
 											{timeAgo(account.lastSignInAt, now)}
 										</time>
+									{:else if account.from === 'config'}
+										<!-- ADMIN_EMAILS only: no row to record sign ins on. -->
+										Not recorded
 									{:else}
 										Not yet
 									{/if}
 								</Table.Cell>
 								<Table.Cell class="px-1 py-3 text-right sm:px-2 sm:pr-[18px]">
 									{#if account.from === 'people' && account.id}
-										<AdminButton variant="ghost" size="sm" href="/admin/people?person={account.id}" aria-label="Edit {nameOf(account)} on the People page">
+										<AdminButton variant="ghost" href="/admin/people?person={account.id}" aria-label="Edit {nameOf(account)} on the People page">
 											Edit
 										</AdminButton>
 									{:else if account.from === 'legacy' && account.id && data.canManage && !isYou}

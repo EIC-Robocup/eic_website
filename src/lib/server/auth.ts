@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { eq, getTableName, sql, type Column, type SQL } from 'drizzle-orm';
 import { ADMIN_EMAILS } from '$app/env/private';
 import { db } from './db';
 import { editors, people, type AccessLevel } from './db/schema';
@@ -76,11 +76,16 @@ export async function findAccount(email: string): Promise<SessionAccount | null>
 /**
  * The name to show for whoever an edit's email belongs to (`updated_by`, `uploaded_by`), for a
  * select list: their People entry's name, or the old editors list's. Null when neither has one.
+ *
+ * Every name in the subqueries is written out with its table (Drizzle leaves columns
+ * unqualified in single table selects), so the outer column can never bind to people or
+ * editors by mistake, whatever it is called.
  */
-export function accountNameFor(email: AnyColumn | SQL) {
+export function accountNameFor(email: Column | SQL) {
+	const outer = 'table' in email ? sql`${sql.identifier(getTableName(email.table))}.${sql.identifier(email.name)}` : email;
 	return sql<string | null>`coalesce(
-		(select ${people.name} from ${people} where ${people.email} = ${email}),
-		(select ${editors.name} from ${editors} where ${editors.email} = ${email})
+		(select account_people.name from people as account_people where account_people.email = ${outer}),
+		(select account_editors.name from editors as account_editors where account_editors.email = ${outer})
 	)`;
 }
 
@@ -88,11 +93,6 @@ export function accountNameFor(email: AnyColumn | SQL) {
 export async function findAccountName(email: string): Promise<string | null> {
 	const rows = await db.execute<{ name: string | null }>(sql`select ${accountNameFor(sql`${email}`)} as name`);
 	return rows[0]?.name ?? null;
-}
-
-/** Whether this email may sign in. */
-export async function isInvited(email: string): Promise<boolean> {
-	return (await findAccount(email)) !== null;
 }
 
 /** Record a successful sign in, and the Supabase user id it was made with. */

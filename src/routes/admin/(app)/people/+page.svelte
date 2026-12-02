@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 	import StarIcon from '@lucide/svelte/icons/star';
@@ -34,6 +35,8 @@
 	const teamById = $derived(new Map<string, Team>(data.teams.map((t) => [t.id, t])));
 	const teamOf = (p: Person) => (p.teamId ? (teamById.get(p.teamId) ?? null) : null);
 	const roleOf = (p: Person) => (p.kind === 'advisor' && !p.role?.trim() ? 'Advisor' : displayRole(p.role, teamOf(p)?.name));
+	/** What they can sign in as, or null. ADMIN_EMAILS addresses are always owners. */
+	const accessOf = (p: Person) => (p.alwaysOwner ? ACCESS_LABELS.owner : p.access ? ACCESS_LABELS[p.access] : null);
 
 	/* Groups: the filter pills, and the order of the "Everyone" list (as on the People page). */
 	type Group = { value: string; label: string; match: (p: Person) => boolean; reorderable: boolean };
@@ -302,6 +305,7 @@
 											<span class={person.isLead ? 'text-brand-text' : 'text-ink-muted'}>{role}</span>
 											{#if team && !role.startsWith(team.name)}<span class="text-ink-muted md:hidden"> · {team.name}</span>{/if}
 											{#if !person.visible}<span class="text-ink-muted sm:hidden"> · Hidden</span>{/if}
+											{#if accessOf(person)}<span class="text-ink-muted sm:hidden"> · {accessOf(person)} access</span>{/if}
 										</span>
 									</span>
 								</button>
@@ -315,9 +319,11 @@
 							<Table.Cell class="hidden px-2 py-2 sm:table-cell">
 								<span class="flex flex-wrap items-center gap-1">
 									<Badge variant="tag-sunken" size="tag-sm" class="text-ink-muted">{PERSON_KIND_LABELS[person.kind]}</Badge>
-									{#if person.alwaysOwner || person.access}
-										<Badge variant="tag-sunken" size="tag-sm" class="text-ink" title="Can sign in">
-											{ACCESS_LABELS[person.alwaysOwner ? 'owner' : (person.access ?? 'member')]}
+									{#if accessOf(person)}
+										<Badge variant="tag-sunken" size="tag-sm" class="gap-1 text-ink">
+											<KeyRoundIcon class="size-3" aria-hidden="true" />
+											<span class="sr-only">Can sign in as</span>
+											{accessOf(person)}
 										</Badge>
 									{/if}
 								</span>
@@ -408,6 +414,7 @@
 	bind:draft
 	teams={data.teams}
 	viewer={data.viewer}
+	legacyRoles={data.legacyRoles}
 	{saved}
 	onsaved={(id) => (focusAfterClose = `[data-person-button="${id}"]`)}
 	ondeleted={() => (focusAfterClose = '[data-add-person]')}

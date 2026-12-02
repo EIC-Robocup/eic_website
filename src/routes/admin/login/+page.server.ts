@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { ADMIN_EMAILS, DEV_AUTH_EMAIL } from '$app/env/private';
-import { isInvited, normalizeEmail, safeNext } from '#lib/server/auth.ts';
+import { findAccount, normalizeEmail, safeNext } from '#lib/server/auth.ts';
 import { clientLimitKey, hit, isSpent, limitKey, spend, type Limit } from '#lib/server/rate-limit.ts';
 import { authConfigured, createRequestClient } from '#lib/server/supabase.ts';
 import {
@@ -49,7 +49,14 @@ const EMAIL_LIMITS = {
 	 * sends count; Supabase refusing a send for its project email limit uses up the rest of the
 	 * hour.
 	 */
-	sends: { max: 20, windowSeconds: 60 * 60 }
+	sends: { max: 25, windowSeconds: 60 * 60 },
+	/**
+	 * The share of `sends` that emails to members may use: the same counter, a lower ceiling.
+	 * Every member can ask for email links, so without it a burst for member addresses could
+	 * use up the hour and leave owners and editors none; they always keep the last 10. Past it,
+	 * a member's request gets the usual answer but no email (Google and GitHub still work).
+	 */
+	memberSends: { max: 15, windowSeconds: 60 * 60 }
 } satisfies Record<string, Limit>;
 
 /** Code entry limits, checked before Supabase sees the code. */
@@ -171,9 +178,9 @@ export const actions = {
 		}
 		if (tooSoon) return fail(429, { stage: 'email' as const, email, message: TOO_SOON });
 
-		let invited: boolean;
+		let access: Awaited<ReturnType<typeof findAccount>>;
 		try {
-			invited = await isInvited(email);
+			access = await findAccount(email);
 		} catch (err) {
 			console.error('Could not check the invite list', err);
 			return fail(503, {
@@ -182,6 +189,13 @@ export const actions = {
 				message: 'Sign in is not available right now. Try again in a minute.'
 			});
 		}
+
+		// Past the members' share of this hour's emails, a member's request is answered like any
+		// other but sends nothing (EMAIL_LIMITS.memberSends). The response time floor below hides
+		// the extra lookup.
+		const memberHeldBack = access?.access === 'member' && (await isSpent(SENDS_KEY, EMAIL_LIMITS.memberSends));
+		if (memberHeldBack) console.warn('Sign in email held back: members used their share of this hour’s emails');
+		const invited = access !== null && !memberHeldBack;
 
 		rememberNext(cookies, next);
 		// Uninvited addresses go through a client whose requests never leave the server, and

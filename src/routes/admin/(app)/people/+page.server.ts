@@ -7,6 +7,7 @@ import { logActivity } from '#lib/server/activity.ts';
 import { requireEditor } from '#lib/server/auth.ts';
 import {
 	deletePerson,
+	listLegacyRoles,
 	listPeople,
 	listTeams,
 	movePerson,
@@ -19,9 +20,15 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const editor = requireEditor(locals);
-	const [teamRows, peopleRows] = await Promise.all([listTeams(), listPeople()]);
+	const owner = editor.access === 'owner';
+	const [teamRows, peopleRows, legacyRoles] = await Promise.all([
+		listTeams(),
+		listPeople(),
+		// Only owners may move an old editor onto a person, so only they need the list.
+		owner ? listLegacyRoles() : {}
+	]);
 	// The sheet greys out the sign in fields this editor may not change (the server checks too).
-	return { teams: teamRows, people: peopleRows, viewer: { email: editor.email, access: editor.access } };
+	return { teams: teamRows, people: peopleRows, legacyRoles, viewer: { email: editor.email, access: editor.access } };
 };
 
 export const actions = {

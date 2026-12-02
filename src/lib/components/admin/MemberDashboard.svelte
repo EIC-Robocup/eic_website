@@ -12,7 +12,7 @@
 
 	type Props = {
 		name: string | null;
-		/** Whether the print farm's address is set up (BAMBUDDY_URL). */
+		/** Whether the print farm's address is usable (BAMBUDDY_URL is unset or an https:// link). */
 		bambuddy: boolean;
 	};
 
@@ -40,7 +40,7 @@
 			<p class="m-0 text-[13px] leading-5 text-ink-muted">
 				{bambuddy
 					? 'Upload files, queue prints and watch the printers.'
-					: 'Not connected yet. Ask an owner to set up the print farm’s address.'}
+					: 'The print farm’s address on this site is not a valid https:// link. Ask whoever runs the site on Vercel to fix BAMBUDDY_URL.'}
 			</p>
 		</div>
 		{#if bambuddy}

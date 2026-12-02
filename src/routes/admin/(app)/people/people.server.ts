@@ -16,10 +16,11 @@ import {
 	type PersonValues,
 	type TeamValues
 } from '#lib/components/admin/people/person-form.ts';
-import { accessChangeError, removeError } from '#lib/server/access.ts';
+import { ACCESS_LABELS } from '#lib/content/labels.ts';
+import { ACCESS_RANK, accessChangeError, actorStillAllowed, lockOwners, removeError } from '#lib/server/access.ts';
 import { isBootstrapEmail, type SessionEditor } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors, people, teams, type PersonKind } from '#lib/server/db/schema.ts';
+import { editors, people, teams, type AccessLevel, type EditorRole, type PersonKind } from '#lib/server/db/schema.ts';
 import { NON_TEAM_SLUGS } from '#lib/server/queries/site.ts';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -52,12 +53,17 @@ export async function listPeople() {
 			visible: people.visible,
 			sortOrder: people.sortOrder,
 			email: people.email,
-			access: people.access,
-			lastSignInAt: people.lastSignInAt
+			access: people.access
 		})
 		.from(people)
 		.orderBy(asc(people.sortOrder), asc(people.name))
 		.then((rows) => rows.map((row) => ({ ...row, alwaysOwner: row.email !== null && isBootstrapEmail(row.email) })));
+}
+
+/** Emails still on the old editors list (not on the People page yet) and their role there. */
+export async function listLegacyRoles(): Promise<Record<string, AccessLevel>> {
+	const rows = await db.select({ email: editors.email, role: editors.role }).from(editors);
+	return Object.fromEntries(rows.map((row) => [row.email, row.role]));
 }
 
 /** What the edit sheet submitted. */
@@ -104,31 +110,23 @@ export type SaveResult =
 	| { ok: true; id: string; accessChanged: boolean }
 	| { ok: false; status: number; message: string; errors: Errors };
 
-/**
- * Lock the owners' rows, then check that `actor` is still an owner (or editor) as the session
- * says. Two owners taking each other's access at the same moment then can't both succeed.
- */
-async function actorStillAllowed(tx: Tx, actor: SessionEditor): Promise<boolean> {
-	await tx.select({ id: people.id }).from(people).where(eq(people.access, 'owner')).for('update');
-	if (!actor.personId || isBootstrapEmail(actor.email)) return true;
-	const [me] = await tx.select({ access: people.access, email: people.email }).from(people).where(eq(people.id, actor.personId));
-	return me?.email === actor.email && me.access === actor.access;
-}
+const reload = { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.' } as const;
 
 /**
  * Add a person (`id` null) at the end of their group, or save one. Moving someone to another
  * group (a new team, or member to alumni) puts them at the end of it. A changed email or
- * access is checked against the sign in rules first; a new email starts a fresh account
- * (no Supabase user or last sign in yet), and an email from the old editors list moves here.
+ * access is checked against the sign in rules first. A new email starts a fresh account (no
+ * Supabase user or last sign in yet), except an email from the old editors list: that row
+ * moves here, with its sign in history, and must keep at least its role.
  */
 export async function savePerson(id: string | null, values: PersonValues, actor: SessionEditor): Promise<SaveResult> {
 	return db.transaction(async (tx): Promise<SaveResult> => {
+		await lockOwners(tx, id);
 		const [current] = id
 			? await tx
 					.select({ kind: people.kind, teamId: people.teamId, email: people.email, access: people.access })
 					.from(people)
 					.where(eq(people.id, id))
-					.for('update')
 			: [null];
 		if (id && !current) {
 			return { ok: false, status: 404, message: 'This person was removed. Close the panel and reload the page.', errors: {} };
@@ -137,6 +135,7 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 		const fromEmail = current?.email ?? null;
 		const fromAccess = current?.access ?? null;
 		const accessChanged = fromEmail !== values.email || fromAccess !== values.access;
+		let legacy: { role: EditorRole; userId: string | null; lastSignInAt: Date | null } | undefined;
 		if (accessChanged) {
 			if (values.email) {
 				const [taken] = await tx
@@ -149,8 +148,12 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 					return { ok: false, status: 400, message, errors: { email: message } };
 				}
 			}
-			const [legacy] = values.email
-				? await tx.select({ role: editors.role }).from(editors).where(eq(editors.email, values.email)).limit(1)
+			[legacy] = values.email
+				? await tx
+						.select({ role: editors.role, userId: editors.userId, lastSignInAt: editors.lastSignInAt })
+						.from(editors)
+						.where(eq(editors.email, values.email))
+						.limit(1)
 				: [];
 			const refusal = accessChangeError(actor, {
 				fromEmail,
@@ -160,13 +163,20 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 				legacyRole: legacy?.role ?? null
 			});
 			if (refusal) return { ok: false, status: 403, message: refusal, errors: { access: refusal } };
-			if ((fromAccess === 'owner' || values.access === 'owner') && !(await actorStillAllowed(tx, actor))) {
-				return { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.', errors: {} };
+			if (legacy && ACCESS_RANK[values.access ?? 'none'] < ACCESS_RANK[legacy.role]) {
+				const role = ACCESS_LABELS[legacy.role];
+				const message = `This email is on the old editors list as ${role}. Pick ${role} to keep their access, or remove them in Settings first.`;
+				return { ok: false, status: 400, message, errors: { access: message } };
 			}
+			if (!(await actorStillAllowed(tx, actor))) return { ...reload, errors: {} };
 			if (legacy) await tx.delete(editors).where(eq(editors.email, values.email as string));
 		}
-		// A different email is a different account: forget the old one's Supabase user.
-		const account = fromEmail !== values.email ? { userId: null, lastSignInAt: null } : {};
+		// A different email is a different account: forget the old one's Supabase user (or take
+		// the old editors row's, when that is where the email comes from).
+		const account =
+			fromEmail === values.email
+				? {}
+				: { userId: legacy?.userId ?? null, lastSignInAt: legacy?.lastSignInAt ?? null };
 
 		if (!id || !current) {
 			const sortOrder = await nextSortOrder(tx, values.kind, values.teamId);
@@ -188,17 +198,15 @@ export type RemoveResult = { ok: true; name: string } | { ok: false; status: num
 /** Remove a person. Someone with Editor or Owner access can only be removed by an owner. */
 export async function deletePerson(id: string, actor: SessionEditor): Promise<RemoveResult> {
 	return db.transaction(async (tx): Promise<RemoveResult> => {
+		await lockOwners(tx, id);
 		const [person] = await tx
 			.select({ name: people.name, email: people.email, access: people.access })
 			.from(people)
-			.where(eq(people.id, id))
-			.for('update');
+			.where(eq(people.id, id));
 		if (!person) return { ok: false, status: 404, message: 'This person was already removed.' };
 		const refusal = removeError(actor, person);
 		if (refusal) return { ok: false, status: 403, message: refusal };
-		if (person.access === 'owner' && !(await actorStillAllowed(tx, actor))) {
-			return { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.' };
-		}
+		if (person.access && !(await actorStillAllowed(tx, actor))) return reload;
 		await tx.delete(people).where(eq(people.id, id));
 		return { ok: true, name: person.name };
 	});

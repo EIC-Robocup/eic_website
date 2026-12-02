@@ -10,7 +10,7 @@ import { sanitizeFragment, sanitizeMain, stripTags } from './markdown/sanitize.t
 import { countWords, escapeHtml, isExternalUrl, isSafeUrl, pad2, sizeFromUrl, slugify } from './markdown/util.ts';
 
 /**
- * Markdown for blog posts. Posts are written by invited editors and stored as Markdown; they
+ * Markdown for blog posts. Posts are written by the site's editors and stored as Markdown; they
  * are rendered here on the server (the public post page and the admin preview use the same
  * renderer) and sanitised, so a post can never inject scripts, styles or frames.
  *

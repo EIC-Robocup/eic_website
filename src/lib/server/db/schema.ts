@@ -40,10 +40,11 @@ export const ACCESS_LEVELS = ['owner', 'editor', 'member'] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 /**
- * The admin sign in list from before people and accounts were merged. Kept only for editors
- * whose email is not on the People page yet: once someone adds that email to a person, the
- * row is moved onto them and deleted (see #lib/server/auth.ts). Read only otherwise; dropped
- * once empty.
+ * The admin sign in list from before people and accounts were merged. It only counts for
+ * editors whose email is not on the People page yet (findAccount in #lib/server/auth.ts).
+ * When an owner adds that email to a person, the row moves onto them and is deleted
+ * (savePerson in routes/admin/(app)/people/people.server.ts). Nothing adds rows any more;
+ * drop the table once it is empty.
  */
 export const editors = pgTable(
 	'editors',
