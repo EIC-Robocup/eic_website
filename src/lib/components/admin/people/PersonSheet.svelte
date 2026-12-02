@@ -123,7 +123,11 @@
 	const isYou = $derived(saved.email !== '' && saved.email === viewer.email);
 	/** The saved role as this viewer must be able to give it (ADMIN_EMAILS hold every permission). */
 	const savedHeld = $derived(saved.alwaysOwner ? PERMISSIONS : roleById(saved.roleId)?.permissions);
-	const signInLocked = $derived(isYou || !viewer.canAssign || (!!savedHeld && !canGrant(viewer.permissions, savedHeld)));
+	/** The person holds a role this viewer couldn't give: they can't change or remove them. */
+	const outranked = $derived(!!savedHeld && !canGrant(viewer.permissions, savedHeld));
+	const signInLocked = $derived(isYou || !viewer.canAssign || outranked);
+	/** The same rule as removeError on the server: not yourself, not someone you couldn't give the role. */
+	const removeLocked = $derived(isYou || outranked);
 	const lockedHint = $derived(
 		isYou
 			? 'This is you. Ask someone who can give your role to change your sign in.'
@@ -431,8 +435,8 @@
 			>
 				{isNew ? 'Add person' : 'Save'}
 			</AdminButton>
-			<!-- Yourself, or (for editors) an editor or owner: the server refuses, so don't offer it. -->
-			{#if !isNew && !signInLocked}
+			<!-- Yourself, or someone whose role you couldn't give: the server refuses, so don't offer it. -->
+			{#if !isNew && !removeLocked}
 				<ConfirmDelete
 					action="?/delete"
 					id={draft.id}

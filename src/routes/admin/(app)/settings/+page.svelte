@@ -169,8 +169,8 @@
 						<li class="flex flex-col gap-2 border-t border-line px-4 py-3.5 sm:px-[18px]">
 							<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 								<span class="text-sm font-semibold text-ink">{role.name}</span>
-								<a href="/admin/people?group=sign-in&q={encodeURIComponent(role.name)}" class="text-[13px] text-ink-muted underline underline-offset-2 hover:text-ink">
-									{plural(role.people, 'person', 'people')}
+								<a href="/admin/people?role={encodeURIComponent(role.id)}" class="text-[13px] text-ink-muted underline underline-offset-2 hover:text-ink">
+									{plural(role.people, 'person', 'people')} on the People page
 								</a>
 							</div>
 							{#if role.description}<p class="m-0 text-[13px] leading-5 text-ink-muted">{role.description}</p>{/if}

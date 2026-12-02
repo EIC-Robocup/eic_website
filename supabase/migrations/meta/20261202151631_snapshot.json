@@ -1,6 +1,6 @@
 {
-  "id": "38c5d503-2e9b-4041-a5b6-7f7e0bb40bc5",
-  "prevId": "43011100-72bc-46dd-80b2-550c143bfbfa",
+  "id": "fa0b0243-5d2e-4f4f-997b-0db6eb152685",
+  "prevId": "cff0dc43-063c-4d8d-aacd-cd209e8f79d6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -148,9 +148,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -289,10 +289,10 @@
       "uniqueConstraints": {
         "editors_email_unique": {
           "name": "editors_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -372,10 +372,10 @@
       "uniqueConstraints": {
         "media_path_unique": {
           "name": "media_path_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "path"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -457,9 +457,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         },
         "messages_ip_created_idx": {
           "name": "messages_ip_created_idx",
@@ -478,9 +478,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -589,6 +589,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "access": {
+          "name": "access",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -628,47 +634,47 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "people_team_id_teams_id_fk": {
           "name": "people_team_id_teams_id_fk",
           "tableFrom": "people",
-          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         },
         "people_role_id_roles_id_fk": {
           "name": "people_role_id_roles_id_fk",
           "tableFrom": "people",
-          "tableTo": "roles",
           "columnsFrom": [
             "role_id"
           ],
+          "tableTo": "roles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "cascade"
+          "onUpdate": "cascade",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "people_email_unique": {
           "name": "people_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -684,6 +690,14 @@
         "people_role_email_check": {
           "name": "people_role_email_check",
           "value": "\"people\".\"role_id\" is null or \"people\".\"email\" is not null"
+        },
+        "people_access_check": {
+          "name": "people_access_check",
+          "value": "\"people\".\"access\" in ('owner', 'editor', 'member')"
+        },
+        "people_access_email_check": {
+          "name": "people_access_email_check",
+          "value": "\"people\".\"access\" is null or \"people\".\"email\" is not null"
         }
       },
       "isRLSEnabled": true
@@ -827,34 +841,34 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "posts_project_id_projects_id_fk": {
           "name": "posts_project_id_projects_id_fk",
           "tableFrom": "posts",
-          "tableTo": "projects",
           "columnsFrom": [
             "project_id"
           ],
+          "tableTo": "projects",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "set null"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "posts_slug_unique": {
           "name": "posts_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1093,10 +1107,10 @@
       "uniqueConstraints": {
         "projects_slug_unique": {
           "name": "projects_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1220,9 +1234,9 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1254,15 +1268,15 @@
         "role_permissions_role_id_roles_id_fk": {
           "name": "role_permissions_role_id_roles_id_fk",
           "tableFrom": "role_permissions",
-          "tableTo": "roles",
           "columnsFrom": [
             "role_id"
           ],
+          "tableTo": "roles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "cascade"
+          "onUpdate": "cascade",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -1350,10 +1364,10 @@
             }
           ],
           "isUnique": true,
-          "where": "\"roles\".\"is_default\"",
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "where": "\"roles\".\"is_default\"",
+          "concurrently": false
         }
       },
       "foreignKeys": {},
@@ -1533,10 +1547,10 @@
       "uniqueConstraints": {
         "teams_slug_unique": {
           "name": "teams_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1546,10 +1560,10 @@
   },
   "enums": {},
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

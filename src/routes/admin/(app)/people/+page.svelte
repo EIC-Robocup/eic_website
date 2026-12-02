@@ -85,9 +85,14 @@
 		}))
 	);
 
-	/* Filter and search, kept in the URL (?group=ai&q=tan) for reloads and Back. */
+	/* Filter and search, kept in the URL (?group=ai&q=tan) for reloads and Back. ?role=<id> (the
+	   links on Settings > Roles) narrows the list to one sign in role. */
 	let group = $state(untrack(() => page.url.searchParams.get('group') ?? 'all'));
 	let query = $state(untrack(() => page.url.searchParams.get('q') ?? ''));
+	let roleFilter = $state(untrack(() => page.url.searchParams.get('role') ?? ''));
+	const roleFilterName = $derived(roleFilter ? (roleNames.get(roleFilter) ?? roleFilter) : '');
+	const ownerRoleId = $derived(data.roles.find((r) => r.permissions.length === PERMISSIONS.length)?.id);
+	const hasRole = (p: Person, roleId: string) => p.roleId === roleId || (p.alwaysOwner && roleId === ownerRoleId);
 	const current = $derived(
 		[everyone, hiddenGroup, signInGroup, ...groups].find((g) => g.value === group) ?? everyone
 	);
@@ -102,6 +107,8 @@
 			else url.searchParams.delete('q');
 			if (current.value !== 'all') url.searchParams.set('group', current.value);
 			else url.searchParams.delete('group');
+			if (roleFilter) url.searchParams.set('role', roleFilter);
+			else url.searchParams.delete('role');
 			url.searchParams.delete('add');
 			url.searchParams.delete('person');
 			if (url.search !== page.url.search) void goto(url, { replace: true, reset: false });
@@ -118,6 +125,7 @@
 	function clearFilters() {
 		query = '';
 		group = 'all';
+		roleFilter = '';
 		syncUrl();
 	}
 
@@ -126,16 +134,17 @@
 		ordered.filter(
 			(p) =>
 				current.match(p) &&
+				(!roleFilter || hasRole(p, roleFilter)) &&
 				(!needle ||
 					[p.name, p.role ?? '', teamOf(p)?.name ?? '', roleOf(p), p.email ?? ''].some((text) =>
 						text.toLowerCase().includes(needle)
 					))
 		)
 	);
-	const canReorder = $derived(current.reorderable && !needle);
+	const canReorder = $derived(current.reorderable && !needle && !roleFilter);
 	const orderHint = $derived(
-		needle
-			? 'Clear the search to change the order.'
+		needle || roleFilter
+			? 'Clear the search and role filter to change the order.'
 			: current.reorderable
 				? `The arrows set the order on the People page.`
 				: 'Pick a team, Advisors or Alumni to change the order.'
@@ -264,6 +273,20 @@
 				class="h-full"
 			/>
 		</InputGroup.Root>
+		{#if roleFilter}
+			<div class="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+				<span>Showing people with the <span class="text-ink">{roleFilterName}</span> role.</span>
+				<AdminButton
+					variant="ghost"
+					onclick={() => {
+						roleFilter = '';
+						syncUrl();
+					}}
+				>
+					Show everyone
+				</AdminButton>
+			</div>
+		{/if}
 	</div>
 
 	{#if rows.length}

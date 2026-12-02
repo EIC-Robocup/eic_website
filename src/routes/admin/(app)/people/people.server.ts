@@ -121,7 +121,7 @@ const reload = { ok: false, status: 409, message: 'Your access changed. Reload t
  */
 export async function savePerson(id: string | null, values: PersonValues, actor: SessionAccount): Promise<SaveResult> {
 	return db.transaction(async (tx): Promise<SaveResult> => {
-		await lockAccounts(tx, id);
+		await lockAccounts(tx);
 		const [current] = id
 			? await tx
 					.select({ kind: people.kind, teamId: people.teamId, email: people.email, roleId: people.roleId })
@@ -208,7 +208,7 @@ export type RemoveResult = { ok: true; name: string } | { ok: false; status: num
 /** Remove a person. Someone with a role can only be removed by someone who could give that role. */
 export async function deletePerson(id: string, actor: SessionAccount): Promise<RemoveResult> {
 	return db.transaction(async (tx): Promise<RemoveResult> => {
-		await lockAccounts(tx, id);
+		await lockAccounts(tx);
 		const [person] = await tx
 			.select({ name: people.name, email: people.email, roleId: people.roleId })
 			.from(people)

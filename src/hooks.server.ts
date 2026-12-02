@@ -53,7 +53,7 @@ const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout']);
 
 /**
  * A refusal as JSON `{ message }`: use:enhance turns that into an error with this message, so
- * the admin toast says "Only editors can do this." (and offers to sign in for a 401).
+ * the admin toast says "You don’t have access to this." (and offers to sign in for a 401).
  */
 function refuse(status: 401 | 403, message: string): Response {
 	return new Response(JSON.stringify({ message }), {

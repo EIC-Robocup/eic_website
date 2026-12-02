@@ -47,15 +47,29 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1796223040883,
-      "tag": "20261202145040_people_accounts",
+      "when": 1796211809329,
+      "tag": "20261202114329_people_accounts",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1796223042176,
-      "tag": "20261202145042_seed_roles",
+      "when": 1796224582561,
+      "tag": "20261202151622_people_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796224591646,
+      "tag": "20261202151631_seed_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796224592823,
+      "tag": "20261202151632_drop_people_access",
       "breakpoints": true
     }
   ]

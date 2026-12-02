@@ -70,27 +70,18 @@ export function removeError(
 	return null;
 }
 
+/** pg_advisory_xact_lock key for sign in changes: any constant, unique to this lock. */
+const ACCOUNTS_LOCK = 4_178_302_116;
+
 /**
- * Lock everyone who can give roles (People rows whose role has every permission, roles.assign
- * or roles.manage, and every old editors row) plus the People row being changed, always in the
- * same order (People by id, then editors by id). Call it first in every transaction that
- * changes sign in: two people changing each other at the same moment then wait for one another
- * instead of deadlocking, and can't both succeed.
+ * Take the sign in lock: one transaction-scoped advisory lock shared by every change to who
+ * signs in with which role (People saves and removals, Settings remove). They run one at a
+ * time, so two people changing each other at the same moment can't both succeed, and no row
+ * locks are taken here, so this can't deadlock with other writes (moving people, signing in).
+ * Call it first in the transaction; it is released when the transaction ends.
  */
-export async function lockAccounts(tx: Tx, personId?: string | null): Promise<void> {
-	await tx.execute(sql`
-		select p.id from people p
-		left join roles r on r.id = p.role_id
-		where p.id = ${personId ?? null}::uuid
-			or r.all_permissions
-			or exists (
-				select 1 from role_permissions rp
-				where rp.role_id = p.role_id and rp.permission in ('roles.assign', 'roles.manage')
-			)
-		order by p.id
-		for update of p
-	`);
-	await tx.execute(sql`select id from editors order by id for update`);
+export async function lockAccounts(tx: Tx): Promise<void> {
+	await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNTS_LOCK})`);
 }
 
 /** After lockAccounts: whether `actor` still has the email and role their session was given. */

@@ -19,3 +19,6 @@ INSERT INTO "role_permissions" ("role_id", "permission") VALUES
 	('editor', 'bambuddy.use'),
 	('member', 'bambuddy.use')
 ON CONFLICT DO NOTHING;
+--> statement-breakpoint
+-- Databases that ran the earlier people_accounts migration keep each person's access as their role.
+UPDATE "people" SET "role_id" = "access" WHERE "access" IS NOT NULL AND "role_id" IS NULL;

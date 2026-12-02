@@ -134,7 +134,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			description: r.description,
 			allPermissions: r.allPermissions,
 			permissions: r.permissions,
-			people: accounts.filter((a) => a.roleId === r.id).length
+			// The link opens the People page, so count only People entries (not ADMIN_EMAILS-only or old editors).
+			people: accounts.filter((a) => a.roleId === r.id && a.from === 'people').length
 		})),
 		accounts,
 		status: {
