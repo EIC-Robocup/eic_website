@@ -126,7 +126,7 @@
 	/** The person holds a role this viewer couldn't give: they can't change or remove them. */
 	const outranked = $derived(!!savedHeld && !canGrant(viewer.permissions, savedHeld));
 	const signInLocked = $derived(isYou || !viewer.canAssign || outranked);
-	/** The same rule as removeError on the server: not yourself, not someone you couldn't give the role. */
+	/** The same rule as removeError (#lib/access-rules.ts): not yourself, not someone you couldn't give the role. */
 	const removeLocked = $derived(isYou || outranked);
 	const lockedHint = $derived(
 		isYou

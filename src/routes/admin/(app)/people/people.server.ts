@@ -4,9 +4,10 @@
  * alumni), by sort order then name, the same order as the public People page.
  *
  * A person's email and role decide whether they can sign in. Changes to those go through the
- * rules in #lib/server/access.ts, checked inside the save's transaction.
+ * rules in #lib/access-rules.ts, checked inside the save's transaction.
  */
 import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { accessChangeError, removeError } from '#lib/access-rules.ts';
 import { readBool, readText } from '#lib/components/admin/form-data.ts';
 import { diffRows, type Diff, type Errors } from '#lib/components/admin/lists/rows.ts';
 import {
@@ -17,7 +18,7 @@ import {
 	type TeamValues
 } from '#lib/components/admin/people/person-form.ts';
 import { covers } from '#lib/permissions.ts';
-import { accessChangeError, actorStillAllowed, lockAccounts, removeError } from '#lib/server/access.ts';
+import { actorStillAllowed, lockAccounts } from '#lib/server/access.ts';
 import { isBootstrapEmail, listRoles, ownerRole, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { editors, people, teams, type EditorRole, type PersonKind } from '#lib/server/db/schema.ts';
@@ -167,6 +168,8 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 			const refusal = accessChangeError(actor, {
 				fromEmail,
 				toEmail: values.email,
+				fromAlwaysOwner: fromEmail !== null && isBootstrapEmail(fromEmail),
+				toAlwaysOwner: values.email !== null && isBootstrapEmail(values.email),
 				fromRole: roleById(fromRoleId),
 				toRole,
 				legacyRole,
@@ -216,7 +219,8 @@ export async function deletePerson(id: string, actor: SessionAccount): Promise<R
 		if (!person) return { ok: false, status: 404, message: 'This person was already removed.' };
 		const roles = await listRoles(tx);
 		const role = roles.find((r) => r.id === person.roleId) ?? null;
-		const refusal = removeError(actor, { email: person.email, role }, ownerRole(roles));
+		const alwaysOwner = person.email !== null && isBootstrapEmail(person.email);
+		const refusal = removeError(actor, { email: person.email, alwaysOwner, role }, ownerRole(roles));
 		if (refusal) return { ok: false, status: 403, message: refusal };
 		if (person.roleId && !(await actorStillAllowed(tx, actor))) return reload;
 		await tx.delete(people).where(eq(people.id, id));
