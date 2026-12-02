@@ -164,8 +164,11 @@ Signed in to Bambuddy as an admin:
         -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"action":"approve"}'
       ```
 
-      The second answer has a `redirect_url` on Bambuddy's callback.
-   4. `curl -si "<redirect_url>" | grep -i '^location'` must show
+      The second answer has a `redirect_url` on Bambuddy's callback. If this user approved
+      Bambuddy before, Supabase skips consent: the first answer has the `redirect_url` and the
+      second says the request is no longer pending. Either way, use the `redirect_url`.
+   4. In the `redirect_url`, change `&` (JSON for `&`) to `&`. Then
+      `curl -si '<redirect_url>' | grep -i '^location'` must show
       `?oidc_error=token_exchange_...`. Supabase → Logs → Auth shows the hook's 403 ("Bambuddy is
       for EIC members.").
 
