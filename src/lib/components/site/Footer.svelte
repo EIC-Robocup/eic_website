@@ -97,7 +97,11 @@
 		<div
 			class="flex flex-wrap justify-between gap-3 border-t border-line pt-[22px] text-[13px] leading-5 text-ink-muted"
 		>
-			<span>© {year} EIC Chula</span>
+			<span class="flex flex-wrap items-center gap-x-4">
+				<span>© {year} EIC Chula</span>
+				<a href="/privacy" class="inline-flex min-h-11 items-center underline underline-offset-2 transition-colors duration-150 hover:text-ink md:min-h-0">Privacy</a>
+				<a href="/terms" class="inline-flex min-h-11 items-center underline underline-offset-2 transition-colors duration-150 hover:text-ink md:min-h-0">Terms</a>
+			</span>
 			{#if data.thaiName || data.coordinates}
 				<span class="font-mono text-xs tracking-[0.04em]">
 					{#if data.thaiName}<span lang="th" class="font-sans">{data.thaiName}</span>{/if}{#if data.thaiName && data.coordinates}{' · '}{/if}{data.coordinates}

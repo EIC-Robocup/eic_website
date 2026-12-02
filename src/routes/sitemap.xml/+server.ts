@@ -15,7 +15,9 @@ const STATIC_PAGES: { path: string; sections: string[] }[] = [
 	{ path: '/projects', sections: ['projects'] },
 	{ path: '/people', sections: ['people'] },
 	{ path: '/blog', sections: ['blog'] },
-	{ path: '/about', sections: ['about'] }
+	{ path: '/about', sections: ['about'] },
+	{ path: '/privacy', sections: [] },
+	{ path: '/terms', sections: [] }
 ];
 
 const latest = (...dates: (Date | null | undefined)[]): Date | null =>
