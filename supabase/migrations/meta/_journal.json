@@ -43,6 +43,13 @@
       "when": 1795737450202,
       "tag": "20261126235730_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796211809329,
+      "tag": "20261202114329_people_accounts",
+      "breakpoints": true
     }
   ]
 }

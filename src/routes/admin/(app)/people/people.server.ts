@@ -2,13 +2,24 @@
  * Server side of the People admin: the queries the page needs, and the writes (each in a
  * transaction). People are ordered within their group (a team's members, the advisors, the
  * alumni), by sort order then name, the same order as the public People page.
+ *
+ * A person's email and access decide whether they can sign in. Changes to those go through
+ * the rules in #lib/server/access.ts, checked inside the save's transaction.
  */
-import { and, asc, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { readBool, readText } from '#lib/components/admin/form-data.ts';
-import { diffRows, type Diff } from '#lib/components/admin/lists/rows.ts';
-import { groupKey, slugify, type PersonDraft, type PersonValues, type TeamValues } from '#lib/components/admin/people/person-form.ts';
+import { diffRows, type Diff, type Errors } from '#lib/components/admin/lists/rows.ts';
+import {
+	groupKey,
+	slugify,
+	type PersonDraft,
+	type PersonValues,
+	type TeamValues
+} from '#lib/components/admin/people/person-form.ts';
+import { accessChangeError, removeError } from '#lib/server/access.ts';
+import { isBootstrapEmail, type SessionEditor } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { people, teams, type PersonKind } from '#lib/server/db/schema.ts';
+import { editors, people, teams, type PersonKind } from '#lib/server/db/schema.ts';
 import { NON_TEAM_SLUGS } from '#lib/server/queries/site.ts';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -39,10 +50,14 @@ export async function listPeople() {
 			photoUrl: people.photoUrl,
 			profileUrl: people.profileUrl,
 			visible: people.visible,
-			sortOrder: people.sortOrder
+			sortOrder: people.sortOrder,
+			email: people.email,
+			access: people.access,
+			lastSignInAt: people.lastSignInAt
 		})
 		.from(people)
-		.orderBy(asc(people.sortOrder), asc(people.name));
+		.orderBy(asc(people.sortOrder), asc(people.name))
+		.then((rows) => rows.map((row) => ({ ...row, alwaysOwner: row.email !== null && isBootstrapEmail(row.email) })));
 }
 
 /** What the edit sheet submitted. */
@@ -59,7 +74,9 @@ export function readPersonDraft(form: FormData): PersonDraft {
 		cohort: t('cohort', 20),
 		profileUrl: t('profileUrl', 4000),
 		photoUrl: t('photoUrl', 4000),
-		visible: readBool(form, 'visible')
+		visible: readBool(form, 'visible'),
+		email: t('email', 400),
+		access: t('access', 20).replace(/^none$/, '') as PersonDraft['access']
 	};
 }
 
@@ -83,40 +100,108 @@ async function nextSortOrder(tx: Tx, kind: PersonKind, teamId: string | null): P
 	return (row?.max ?? 0) + 1;
 }
 
-/** Add a person at the end of their group. Returns the new id. */
-export async function createPerson(values: PersonValues): Promise<string> {
-	return db.transaction(async (tx) => {
-		const sortOrder = await nextSortOrder(tx, values.kind, values.teamId);
-		const [row] = await tx.insert(people).values({ ...values, sortOrder }).returning({ id: people.id });
-		return row.id;
-	});
+export type SaveResult =
+	| { ok: true; id: string; accessChanged: boolean }
+	| { ok: false; status: number; message: string; errors: Errors };
+
+/**
+ * Lock the owners' rows, then check that `actor` is still an owner (or editor) as the session
+ * says. Two owners taking each other's access at the same moment then can't both succeed.
+ */
+async function actorStillAllowed(tx: Tx, actor: SessionEditor): Promise<boolean> {
+	await tx.select({ id: people.id }).from(people).where(eq(people.access, 'owner')).for('update');
+	if (!actor.personId || isBootstrapEmail(actor.email)) return true;
+	const [me] = await tx.select({ access: people.access, email: people.email }).from(people).where(eq(people.id, actor.personId));
+	return me?.email === actor.email && me.access === actor.access;
 }
 
 /**
- * Save a person. Moving them to another group (a new team, or member to alumni) puts them
- * at the end of it. Returns false when the person no longer exists.
+ * Add a person (`id` null) at the end of their group, or save one. Moving someone to another
+ * group (a new team, or member to alumni) puts them at the end of it. A changed email or
+ * access is checked against the sign in rules first; a new email starts a fresh account
+ * (no Supabase user or last sign in yet), and an email from the old editors list moves here.
  */
-export async function updatePerson(id: string, values: PersonValues): Promise<boolean> {
-	return db.transaction(async (tx) => {
-		const [current] = await tx
-			.select({ kind: people.kind, teamId: people.teamId })
-			.from(people)
-			.where(eq(people.id, id))
-			.for('update');
-		if (!current) return false;
+export async function savePerson(id: string | null, values: PersonValues, actor: SessionEditor): Promise<SaveResult> {
+	return db.transaction(async (tx): Promise<SaveResult> => {
+		const [current] = id
+			? await tx
+					.select({ kind: people.kind, teamId: people.teamId, email: people.email, access: people.access })
+					.from(people)
+					.where(eq(people.id, id))
+					.for('update')
+			: [null];
+		if (id && !current) {
+			return { ok: false, status: 404, message: 'This person was removed. Close the panel and reload the page.', errors: {} };
+		}
+
+		const fromEmail = current?.email ?? null;
+		const fromAccess = current?.access ?? null;
+		const accessChanged = fromEmail !== values.email || fromAccess !== values.access;
+		if (accessChanged) {
+			if (values.email) {
+				const [taken] = await tx
+					.select({ name: people.name })
+					.from(people)
+					.where(id ? and(eq(people.email, values.email), ne(people.id, id)) : eq(people.email, values.email))
+					.limit(1);
+				if (taken) {
+					const message = `${taken.name} already uses this email.`;
+					return { ok: false, status: 400, message, errors: { email: message } };
+				}
+			}
+			const [legacy] = values.email
+				? await tx.select({ role: editors.role }).from(editors).where(eq(editors.email, values.email)).limit(1)
+				: [];
+			const refusal = accessChangeError(actor, {
+				fromEmail,
+				toEmail: values.email,
+				fromAccess,
+				toAccess: values.access,
+				legacyRole: legacy?.role ?? null
+			});
+			if (refusal) return { ok: false, status: 403, message: refusal, errors: { access: refusal } };
+			if ((fromAccess === 'owner' || values.access === 'owner') && !(await actorStillAllowed(tx, actor))) {
+				return { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.', errors: {} };
+			}
+			if (legacy) await tx.delete(editors).where(eq(editors.email, values.email as string));
+		}
+		// A different email is a different account: forget the old one's Supabase user.
+		const account = fromEmail !== values.email ? { userId: null, lastSignInAt: null } : {};
+
+		if (!id || !current) {
+			const sortOrder = await nextSortOrder(tx, values.kind, values.teamId);
+			const [row] = await tx.insert(people).values({ ...values, ...account, sortOrder }).returning({ id: people.id });
+			return { ok: true, id: row.id, accessChanged };
+		}
 		const moved = groupKey(current.kind, current.teamId) !== groupKey(values.kind, values.teamId);
 		const sortOrder = moved ? await nextSortOrder(tx, values.kind, values.teamId) : undefined;
 		await tx
 			.update(people)
-			.set({ ...values, ...(sortOrder === undefined ? {} : { sortOrder }) })
+			.set({ ...values, ...account, ...(sortOrder === undefined ? {} : { sortOrder }) })
 			.where(eq(people.id, id));
-		return true;
+		return { ok: true, id, accessChanged };
 	});
 }
 
-export async function deletePerson(id: string): Promise<string | null> {
-	const [row] = await db.delete(people).where(eq(people.id, id)).returning({ name: people.name });
-	return row?.name ?? null;
+export type RemoveResult = { ok: true; name: string } | { ok: false; status: number; message: string };
+
+/** Remove a person. Someone with Editor or Owner access can only be removed by an owner. */
+export async function deletePerson(id: string, actor: SessionEditor): Promise<RemoveResult> {
+	return db.transaction(async (tx): Promise<RemoveResult> => {
+		const [person] = await tx
+			.select({ name: people.name, email: people.email, access: people.access })
+			.from(people)
+			.where(eq(people.id, id))
+			.for('update');
+		if (!person) return { ok: false, status: 404, message: 'This person was already removed.' };
+		const refusal = removeError(actor, person);
+		if (refusal) return { ok: false, status: 403, message: refusal };
+		if (person.access === 'owner' && !(await actorStillAllowed(tx, actor))) {
+			return { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.' };
+		}
+		await tx.delete(people).where(eq(people.id, id));
+		return { ok: true, name: person.name };
+	});
 }
 
 /**

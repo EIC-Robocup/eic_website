@@ -1,22 +1,36 @@
 import { fail } from '@sveltejs/kit';
-import { asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { dev } from '$app/env';
 import { DEV_AUTH_EMAIL } from '$app/env/private';
-import { EDITOR_ROLE_LABELS } from '#lib/content/labels.ts';
 import { readText } from '#lib/components/admin/form-data.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { isBootstrapEmail, normalizeEmail, requireEditor, requireOwner } from '#lib/server/auth.ts';
+import { isBootstrapEmail, listBootstrapEmails, requireEditor, requireOwner } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { EDITOR_ROLES, editors, type EditorRole } from '#lib/server/db/schema.ts';
+import { editors, people, type AccessLevel } from '#lib/server/db/schema.ts';
 import { MEDIA_BUCKET } from '#lib/server/storage.ts';
 import { authConfigured, getAdminClient, storageConfigured } from '#lib/server/supabase.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const isRole = (value: string): value is EditorRole => (EDITOR_ROLES as readonly string[]).includes(value);
 const displayName = (row: { name: string | null; email: string }) => row.name?.trim() || row.email;
+
+/**
+ * One row of "Owners and editors". `from` says where the access comes from: a People entry
+ * (edited there), the old editors list (an editor invited before people and accounts were
+ * merged, not on the People page yet), or ADMIN_EMAILS only.
+ */
+type AccountRow = {
+	key: string;
+	from: 'people' | 'legacy' | 'config';
+	/** The People entry, or the old editors row. Null for ADMIN_EMAILS only. */
+	id: string | null;
+	email: string;
+	name: string | null;
+	access: AccessLevel;
+	alwaysOwner: boolean;
+	lastSignInAt: Date | null;
+};
 
 type StorageCheck = { ok: boolean; message: string };
 
@@ -44,37 +58,84 @@ async function checkStorage(): Promise<StorageCheck> {
 export const load: PageServerLoad = async ({ locals }) => {
 	const me = requireEditor(locals);
 
-	let rows: {
-		id: string;
-		email: string;
-		name: string | null;
-		role: EditorRole;
-		lastSignInAt: Date | null;
-		createdAt: Date;
-	}[] = [];
+	let accounts: AccountRow[] = [];
+	let members = 0;
 	let database = true;
+	const bootstrap = listBootstrapEmails();
+	const staffAccess = inArray(people.access, ['owner', 'editor']);
 	try {
-		rows = await db
-			.select({
-				id: editors.id,
-				email: editors.email,
-				name: editors.name,
-				role: editors.role,
-				lastSignInAt: editors.lastSignInAt,
-				createdAt: editors.createdAt
-			})
-			.from(editors)
-			// Owners first, then the order people were invited.
-			.orderBy(desc(sql`${editors.role} = 'owner'`), asc(editors.createdAt));
+		const [staff, legacy, [memberCount]] = await Promise.all([
+			db
+				.select({
+					id: people.id,
+					email: people.email,
+					name: people.name,
+					access: people.access,
+					lastSignInAt: people.lastSignInAt
+				})
+				.from(people)
+				.where(bootstrap.length ? or(staffAccess, inArray(people.email, bootstrap)) : staffAccess)
+				.orderBy(desc(sql`${people.access} = 'owner'`), asc(people.name)),
+			db
+				.select({
+					id: editors.id,
+					email: editors.email,
+					name: editors.name,
+					role: editors.role,
+					lastSignInAt: editors.lastSignInAt
+				})
+				.from(editors)
+				.orderBy(desc(sql`${editors.role} = 'owner'`), asc(editors.createdAt)),
+			db.select({ n: count() }).from(people).where(eq(people.access, 'member'))
+		]);
+		members = memberCount?.n ?? 0;
+
+		const onPeople = new Set(staff.map((row) => row.email as string));
+		accounts = [
+			...staff.map((row): AccountRow => {
+				const email = row.email as string;
+				const alwaysOwner = isBootstrapEmail(email);
+				return {
+					key: `people:${row.id}`,
+					from: 'people',
+					id: row.id,
+					email,
+					name: row.name,
+					access: alwaysOwner ? 'owner' : (row.access ?? 'member'),
+					alwaysOwner,
+					lastSignInAt: row.lastSignInAt
+				};
+			}),
+			...legacy
+				.filter((row) => !onPeople.has(row.email))
+				.map((row): AccountRow => ({
+					key: `legacy:${row.id}`,
+					from: 'legacy',
+					id: row.id,
+					email: row.email,
+					name: row.name,
+					access: isBootstrapEmail(row.email) ? 'owner' : row.role,
+					alwaysOwner: isBootstrapEmail(row.email),
+					lastSignInAt: row.lastSignInAt
+				}))
+		];
+		const listed = new Set(accounts.map((row) => row.email));
+		for (const email of bootstrap) {
+			if (listed.has(email)) continue;
+			accounts.push({ key: `config:${email}`, from: 'config', id: null, email, name: null, access: 'owner', alwaysOwner: true, lastSignInAt: null });
+		}
+		// Owners first, then editors; the order within each stays as loaded.
+		accounts.sort((a, b) => Number(b.access === 'owner') - Number(a.access === 'owner'));
 	} catch (err) {
-		console.error('Could not load the editors', err);
+		console.error('Could not load who can sign in', err);
 		database = false;
 	}
 
 	return {
-		me: { id: me.id, role: me.role },
-		canManage: me.role === 'owner',
-		editors: rows.map((row) => ({ ...row, alwaysAllowed: isBootstrapEmail(row.email) })),
+		me: { email: me.email, access: me.access },
+		canManage: me.access === 'owner',
+		accounts,
+		members,
 		status: {
 			database,
 			auth: authConfigured,
@@ -88,91 +149,28 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions = {
-	/** Add someone to the editors list. They can sign in straight away. */
-	invite: async ({ locals, request }) => {
-		const me = requireOwner(locals);
-		const form = await request.formData();
-		const email = normalizeEmail(readText(form, 'email', { max: 320 }));
-		const name = readText(form, 'name', { max: 200 });
-		const role = readText(form, 'role') || 'editor';
-
-		const errors: Record<string, string> = {};
-		if (!email) errors.email = 'Add their email address.';
-		else if (email.length > 254 || !EMAIL.test(email)) errors.email = 'Use a full email address, like name@example.com.';
-		if (name.length > 100) errors.name = 'Keep the name under 100 characters.';
-		if (!isRole(role)) errors.role = 'Choose Editor or Owner.';
-		if (Object.keys(errors).length) return fail(400, { message: 'Check the highlighted fields.', errors });
-
-		const [row] = await db
-			.insert(editors)
-			.values({ email, name: name || null, role: role as EditorRole, invitedBy: me.email })
-			.onConflictDoNothing({ target: editors.email })
-			.returning({ id: editors.id });
-		if (!row) {
-			return fail(400, { message: `${email} is already on the list.`, errors: { email: 'This email is already an editor.' } });
-		}
-
-		await logActivity(me, { entityType: 'editor', entityId: row.id, label: name || email, action: 'invited' });
-		return { message: `${name || email} can sign in now.` };
-	},
-
-	/** Make an editor an owner, or an owner an editor. */
-	role: async ({ locals, request }) => {
-		const me = requireOwner(locals);
-		const form = await request.formData();
-		const id = readText(form, 'id', { max: 64 });
-		const role = readText(form, 'role');
-		if (!UUID.test(id) || !isRole(role)) return fail(400, { message: 'That change could not be read. Reload the page and try again.' });
-		if (id === me.id) return fail(400, { message: 'You can’t change your own role. Ask another owner.' });
-
-		const outcome = await db.transaction(async (tx) => {
-			// Lock the owners so two owners can't demote each other at the same time.
-			const owners = await tx.select({ id: editors.id }).from(editors).where(eq(editors.role, 'owner')).for('update');
-			const [target] = await tx.select().from(editors).where(eq(editors.id, id)).for('update');
-			if (!target) return { error: 'That editor is no longer on the list.' } as const;
-			if (target.role === role) return { target, unchanged: true } as const;
-			if (target.role === 'owner' && owners.length <= 1) return { error: 'The site needs at least one owner.' } as const;
-			await tx.update(editors).set({ role }).where(eq(editors.id, id));
-			return { target } as const;
-		});
-
-		if ('error' in outcome) return fail(400, { message: outcome.error });
-		const label = displayName(outcome.target);
-		if ('unchanged' in outcome) return { message: `${label} is already ${role === 'owner' ? 'an owner' : 'an editor'}.` };
-
-		await logActivity(me, {
-			entityType: 'editor',
-			entityId: id,
-			label: `${label} · ${EDITOR_ROLE_LABELS[role]}`,
-			action: 'updated'
-		});
-		return { message: role === 'owner' ? `${label} is now an owner.` : `${label} is now an editor.` };
-	},
-
-	/** Take someone off the list. They can't sign in any more. */
+	/**
+	 * Take an editor off the old editors list (one invited before people and accounts were
+	 * merged, whose email is not on the People page). Everyone else's access is changed on the
+	 * People page.
+	 */
 	remove: async ({ locals, request }) => {
 		const me = requireOwner(locals);
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 64 });
 		if (!UUID.test(id)) return fail(400, { message: 'That editor could not be found. Reload the page.' });
-		if (id === me.id) return fail(400, { message: 'You can’t remove yourself. Ask another owner.' });
 
-		const outcome = await db.transaction(async (tx) => {
-			const owners = await tx.select({ id: editors.id }).from(editors).where(eq(editors.role, 'owner')).for('update');
-			const [target] = await tx.select().from(editors).where(eq(editors.id, id)).for('update');
-			if (!target) return { error: 'That editor is no longer on the list.' } as const;
-			if (target.role === 'owner' && owners.length <= 1) return { error: 'The site needs at least one owner.' } as const;
-			await tx.delete(editors).where(eq(editors.id, id));
-			return { target } as const;
-		});
+		const [target] = await db
+			.delete(editors)
+			.where(and(eq(editors.id, id), ne(editors.email, me.email)))
+			.returning({ email: editors.email, name: editors.name });
+		if (!target) return fail(400, { message: 'That editor is no longer on the list, or it is you. Reload the page.' });
 
-		if ('error' in outcome) return fail(400, { message: outcome.error });
-		const label = displayName(outcome.target);
+		const label = displayName(target);
 		await logActivity(me, { entityType: 'editor', entityId: id, label, action: 'deleted' });
-
-		if (isBootstrapEmail(outcome.target.email)) {
+		if (isBootstrapEmail(target.email)) {
 			return {
-				message: `${label} was removed, but their email is in ADMIN_EMAILS, so they become an owner again when they next sign in. Remove it there too.`
+				message: `${label} was removed, but their email is in ADMIN_EMAILS, so they can still sign in as an owner. Remove it there too.`
 			};
 		}
 		return { message: `${label} can no longer sign in.` };

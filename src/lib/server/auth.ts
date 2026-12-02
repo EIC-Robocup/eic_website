@@ -1,16 +1,28 @@
 import { error } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { ADMIN_EMAILS } from '$app/env/private';
 import { db } from './db';
-import { editors, type EditorRole } from './db/schema';
+import { editors, people, type AccessLevel } from './db/schema';
 
-/** The signed-in editor, available as `locals.editor` on admin routes. */
-export type SessionEditor = {
-	id: string;
+/**
+ * Someone who may sign in, available as `locals.account` on admin routes. Access comes from
+ * their entry on the People page (`people.email` + `people.access`), from ADMIN_EMAILS, or
+ * from the old editors list for an editor whose email is not on the People page yet.
+ */
+export type SessionAccount = {
+	/** Their People entry, or null (an ADMIN_EMAILS owner or an old editor not on the People page). */
+	personId: string | null;
 	email: string;
 	name: string | null;
-	role: EditorRole;
+	access: AccessLevel;
 };
+
+/** An account that may change the site (owners and editors): `locals.editor`. */
+export type SessionEditor = SessionAccount & { access: 'owner' | 'editor' };
+
+export function isEditorAccount(account: SessionAccount | null | undefined): account is SessionEditor {
+	return account?.access === 'owner' || account?.access === 'editor';
+}
 
 export function normalizeEmail(email: string): string {
 	return email.trim().toLowerCase();
@@ -23,61 +35,104 @@ const bootstrapEmails = new Set(
 		.filter(Boolean)
 );
 
-/** Emails from ADMIN_EMAILS may always sign in and become owners on first sign in. */
+/** Emails from ADMIN_EMAILS may always sign in, as owners, whatever the People page says. */
 export function isBootstrapEmail(email: string): boolean {
 	return bootstrapEmails.has(normalizeEmail(email));
 }
 
-/** Whether this email may sign in (it is invited, or listed in ADMIN_EMAILS). */
-export async function isInvited(email: string): Promise<boolean> {
-	const normalized = normalizeEmail(email);
-	if (isBootstrapEmail(normalized)) return true;
-	const [row] = await db
-		.select({ id: editors.id })
-		.from(editors)
-		.where(eq(editors.email, normalized))
-		.limit(1);
-	return Boolean(row);
+/** Every ADMIN_EMAILS address, lower case. */
+export function listBootstrapEmails(): string[] {
+	return [...bootstrapEmails];
 }
 
 /**
- * Find the editor for a verified email, creating an owner row for ADMIN_EMAILS.
- * Returns null when the email is not invited.
+ * The account for a verified email, or null when it may not sign in. Once an email is on the
+ * People page, that entry decides; the old editors list only counts for emails that are not.
  */
-export async function findEditor(email: string, userId?: string): Promise<SessionEditor | null> {
+export async function findAccount(email: string): Promise<SessionAccount | null> {
 	const normalized = normalizeEmail(email);
-	let [row] = await db.select().from(editors).where(eq(editors.email, normalized)).limit(1);
+	if (!normalized) return null;
+	const bootstrap = isBootstrapEmail(normalized);
 
-	if (!row && isBootstrapEmail(normalized)) {
-		[row] = await db
-			.insert(editors)
-			.values({ email: normalized, role: 'owner', invitedBy: 'ADMIN_EMAILS' })
-			.onConflictDoUpdate({ target: editors.email, set: { role: 'owner' } })
-			.returning();
+	const [person] = await db
+		.select({ id: people.id, name: people.name, access: people.access })
+		.from(people)
+		.where(eq(people.email, normalized))
+		.limit(1);
+	if (person) {
+		const access = bootstrap ? 'owner' : person.access;
+		return access ? { personId: person.id, email: normalized, name: person.name, access } : null;
 	}
-	if (!row) return null;
 
-	return { id: row.id, email: row.email, name: row.name, role: row.role };
+	const [legacy] = await db
+		.select({ name: editors.name, role: editors.role })
+		.from(editors)
+		.where(eq(editors.email, normalized))
+		.limit(1);
+	if (!legacy && !bootstrap) return null;
+	return { personId: null, email: normalized, name: legacy?.name ?? null, access: bootstrap || !legacy ? 'owner' : legacy.role };
 }
 
-/** Record a successful sign in (links the Supabase user id on first sign in). */
-export async function markSignedIn(editorId: string, userId: string | null): Promise<void> {
-	await db
-		.update(editors)
-		.set({ lastSignInAt: new Date(), ...(userId ? { userId } : {}) })
-		.where(eq(editors.id, editorId));
+/**
+ * The name to show for whoever an edit's email belongs to (`updated_by`, `uploaded_by`), for a
+ * select list: their People entry's name, or the old editors list's. Null when neither has one.
+ */
+export function accountNameFor(email: AnyColumn | SQL) {
+	return sql<string | null>`coalesce(
+		(select ${people.name} from ${people} where ${people.email} = ${email}),
+		(select ${editors.name} from ${editors} where ${editors.email} = ${email})
+	)`;
 }
 
-/** For admin actions: the signed-in editor, or a 401. */
+/** The same name for one email. */
+export async function findAccountName(email: string): Promise<string | null> {
+	const rows = await db.execute<{ name: string | null }>(sql`select ${accountNameFor(sql`${email}`)} as name`);
+	return rows[0]?.name ?? null;
+}
+
+/** Whether this email may sign in. */
+export async function isInvited(email: string): Promise<boolean> {
+	return (await findAccount(email)) !== null;
+}
+
+/** Record a successful sign in, and the Supabase user id it was made with. */
+export async function markSignedIn(account: SessionAccount, userId: string | null): Promise<void> {
+	const lastSignInAt = new Date();
+	if (account.personId) {
+		await db
+			.update(people)
+			// Signing in is not a change to the People page: keep updated_at (the sitemap's date).
+			.set({ lastSignInAt, ...(userId ? { userId } : {}), updatedAt: sql`${people.updatedAt}` })
+			.where(eq(people.id, account.personId));
+	} else {
+		await db
+			.update(editors)
+			.set({ lastSignInAt, ...(userId ? { userId } : {}) })
+			.where(eq(editors.email, account.email));
+	}
+}
+
+/** For admin pages anyone who can sign in may use (the dashboard, Bambuddy): the account, or a 401. */
+export function requireAccount(locals: App.Locals): SessionAccount {
+	if (!locals.account) error(401, 'Sign in to continue.');
+	return locals.account;
+}
+
+/**
+ * For admin actions and loads that read or change site content: the signed-in editor. A 401
+ * when nobody is signed in, a 403 for a signed-in member (a 401 would tell them to sign in
+ * again, which changes nothing).
+ */
 export function requireEditor(locals: App.Locals): SessionEditor {
-	if (!locals.editor) error(401, 'Sign in to continue.');
+	requireAccount(locals);
+	if (!locals.editor) error(403, 'Only editors can do this.');
 	return locals.editor;
 }
 
-/** For owner-only actions such as inviting editors. */
+/** For owner-only actions such as giving Editor or Owner access. */
 export function requireOwner(locals: App.Locals): SessionEditor {
 	const editor = requireEditor(locals);
-	if (editor.role !== 'owner') error(403, 'Only owners can do this.');
+	if (editor.access !== 'owner') error(403, 'Only owners can do this.');
 	return editor;
 }
 

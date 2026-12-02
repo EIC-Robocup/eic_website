@@ -1,5 +1,6 @@
 import { isPageKey } from '#lib/content/sections.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requireAccount } from '#lib/server/auth.ts';
+import { bambuddyOrigin } from '#lib/server/bambuddy.ts';
 import {
 	getDashboardCounts,
 	listDraftPosts,
@@ -80,7 +81,13 @@ type DashboardEdit = {
 };
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	requireAccount(locals);
+	const bambuddy = bambuddyOrigin() !== null;
+
+	// Members get their own short dashboard: none of the editors' numbers, edits or drafts.
+	if (!locals.editor) {
+		return { member: true, bambuddy, counts: null, edits: [] as DashboardEdit[], drafts: [] as DraftPost[], now: new Date() };
+	}
 
 	let counts: DashboardCounts | null = null;
 	let edits: DashboardEdit[] = [];
@@ -105,5 +112,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 		console.error('Could not load the dashboard', err);
 	}
 
-	return { counts, edits, drafts, now: new Date() };
+	return { member: false, bambuddy, counts, edits, drafts, now: new Date() };
 };

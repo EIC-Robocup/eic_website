@@ -2,9 +2,9 @@ import { fail } from '@sveltejs/kit';
 import { asc, count, desc, eq } from 'drizzle-orm';
 import { readText, stripNul } from '#lib/components/admin/form-data.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { accountNameFor, requireEditor } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors, media } from '#lib/server/db/schema.ts';
+import { media } from '#lib/server/db/schema.ts';
 import { deleteMedia } from '#lib/server/storage.ts';
 import { storageConfigured } from '#lib/server/supabase.ts';
 import { isUuid } from '../projects/projects.server.ts';
@@ -28,11 +28,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 				size: media.size,
 				alt: media.alt,
 				uploadedBy: media.uploadedBy,
-				uploaderName: editors.name,
+				uploaderName: accountNameFor(media.uploadedBy),
 				createdAt: media.createdAt
 			})
 			.from(media)
-			.leftJoin(editors, eq(editors.email, media.uploadedBy))
 			.orderBy(desc(media.createdAt), asc(media.id))
 			.limit(LIMIT),
 		db.select({ total: count() }).from(media)

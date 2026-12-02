@@ -2,12 +2,24 @@ import { sequence, type Handle, type HandleServerError } from '@sveltejs/kit/hoo
 
 import { dev } from '$app/env';
 import { DEV_AUTH_EMAIL, VERCEL_ENV } from '$app/env/private';
-import { findEditor } from '#lib/server/auth.js';
+import { findAccount, isEditorAccount } from '#lib/server/auth.js';
 import { createRequestClient } from '#lib/server/supabase.js';
+
+/**
+ * Sessions this site never makes, refused even with a valid signature: tokens Supabase issued
+ * to another app through its OAuth server (they carry `client_id`), and password sign ins (the
+ * site has no passwords, so one can only come from calling Supabase directly).
+ */
+function isForeignSession(claims: { client_id?: unknown; amr?: unknown }): boolean {
+	if (claims.client_id) return true;
+	const methods = Array.isArray(claims.amr) ? claims.amr : [];
+	return methods.some((entry) => (typeof entry === 'string' ? entry : entry?.method) === 'password');
+}
 
 /** Attach a per-request Supabase auth client and a cached, verified user lookup. */
 const supabase: Handle = async ({ event, resolve }) => {
 	event.locals.supabase = createRequestClient(event);
+	event.locals.account = null;
 	event.locals.editor = null;
 
 	let userPromise: Promise<App.AuthUser | null> | undefined;
@@ -19,6 +31,7 @@ const supabase: Handle = async ({ event, resolve }) => {
 			// getClaims() verifies the session token; never trust getSession() on the server.
 			const { data, error } = await client.auth.getClaims();
 			if (error || !data?.claims?.sub) return null;
+			if (isForeignSession(data.claims)) return null;
 			const email = typeof data.claims.email === 'string' ? data.claims.email : null;
 			if (!email) return null;
 			return { id: data.claims.sub, email };
@@ -38,10 +51,18 @@ const supabase: Handle = async ({ event, resolve }) => {
 /** Admin routes (by route id) that work without being signed in. */
 const PUBLIC_ADMIN_PATHS = new Set(['/admin/login', '/admin/logout']);
 
+function refuse(status: 401 | 403, message: string): Response {
+	return new Response(message, {
+		status,
+		headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
+	});
+}
+
 /**
- * Guard the admin panel. Sets `locals.editor` for invited editors. Requests that
- * change data (anything but GET/HEAD) and admin API routes are refused here when
- * nobody is signed in; page loads are redirected to sign in by the admin layout.
+ * Guard the admin panel. Sets `locals.account` for anyone who may sign in and `locals.editor`
+ * for owners and editors. Requests that change data (anything but GET/HEAD) and admin API
+ * routes are refused here unless an editor is signed in: 401 when nobody is, 403 for members,
+ * who only read the dashboard. Page loads are redirected by the admin layout.
  */
 const admin: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
@@ -54,22 +75,21 @@ const admin: Handle = async ({ event, resolve }) => {
 	const user = await event.locals.getUser();
 	if (user) {
 		try {
-			event.locals.editor = await findEditor(user.email, user.id ?? undefined);
+			event.locals.account = await findAccount(user.email);
 		} catch (err) {
-			console.error('Could not look up the editor', err);
-			event.locals.editor = null;
+			console.error('Could not look up the account', err);
+			event.locals.account = null;
 		}
+		event.locals.editor = isEditorAccount(event.locals.account) ? event.locals.account : null;
 	}
 
 	// The public pages' route ids equal their paths. An unmatched path (a 404) is never public.
 	const isPublic = PUBLIC_ADMIN_PATHS.has(routeId);
 	const changesData = event.request.method !== 'GET' && event.request.method !== 'HEAD';
 	const isApi = routeId.startsWith('/admin/(app)/api/') || path.startsWith('/admin/api/');
-	if (!event.locals.editor && !isPublic && (changesData || isApi)) {
-		return new Response('Sign in to continue.', {
-			status: 401,
-			headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
-		});
+	if (!isPublic && (changesData || isApi)) {
+		if (!event.locals.account) return refuse(401, 'Sign in to continue.');
+		if (!event.locals.editor) return refuse(403, 'Only editors can do this.');
 	}
 
 	const response = await resolve(event);

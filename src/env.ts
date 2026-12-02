@@ -50,6 +50,11 @@ export const variables = defineEnvVars({
 			'Comma separated emails that may always sign in to the admin panel and become owners on first sign in.',
 		schema: optional
 	},
+	BAMBUDDY_URL: {
+		description:
+			'Optional. Where /admin/bambuddy sends signed-in members: the address of the print farm (Bambuddy). Defaults to https://bambu-farm.eicchula.club.',
+		schema: optional
+	},
 	CRON_SECRET: {
 		description:
 			'Optional. Vercel sends it as a Bearer token with each cron call, so only the cron can run the daily tidy up in /api/health.',

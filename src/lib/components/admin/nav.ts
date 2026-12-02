@@ -26,7 +26,8 @@ export type AdminNavKey =
 	| 'achievements'
 	| 'media'
 	| 'inbox'
-	| 'settings';
+	| 'settings'
+	| 'bambuddy';
 
 export type AdminNavLink = {
 	key: AdminNavKey;
@@ -34,6 +35,11 @@ export type AdminNavLink = {
 	href: string;
 	/** Which count to show as a badge. `pages` is the number of editable pages. */
 	count?: keyof AdminCounts | 'pages';
+	/**
+	 * Load the link as a full page instead of a client side navigation: /admin/bambuddy
+	 * redirects to another site, which only a real page load follows cleanly.
+	 */
+	reload?: boolean;
 };
 
 export type AdminNavGroup = { label: string; links: AdminNavLink[] };
@@ -61,6 +67,21 @@ export const ADMIN_NAV: AdminNavGroup[] = [
 			{ key: 'media', label: 'Media', href: '/admin/media' },
 			{ key: 'inbox', label: 'Inbox', href: '/admin/inbox', count: 'unread' },
 			{ key: 'settings', label: 'Settings', href: '/admin/settings' }
+		]
+	},
+	{
+		label: 'Tools',
+		links: [{ key: 'bambuddy', label: 'Bambuddy', href: '/admin/bambuddy', reload: true }]
+	}
+];
+
+/** The sidebar for members, who can open the dashboard and Bambuddy and nothing else. */
+export const MEMBER_NAV: AdminNavGroup[] = [
+	{
+		label: 'Club',
+		links: [
+			{ key: 'dashboard', label: 'Dashboard', href: '/admin' },
+			{ key: 'bambuddy', label: 'Bambuddy', href: '/admin/bambuddy', reload: true }
 		]
 	}
 ];

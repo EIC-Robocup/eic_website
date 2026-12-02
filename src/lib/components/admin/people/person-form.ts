@@ -2,14 +2,14 @@
  * The People admin's form rules, shared by the edit sheet (checks before sending) and the
  * actions (the same checks on the server). Client safe: only type imports from the schema.
  */
-import type { PersonKind } from '#lib/server/db/schema.ts';
+import type { AccessLevel, PersonKind } from '#lib/server/db/schema.ts';
 import { isSafeUrl } from '../form-data.ts';
 import { isUuid, type Errors } from '../lists/rows.ts';
 
 export { isUuid };
 
 /** Longest values each field keeps. */
-export const PERSON_MAX = { name: 120, role: 120, url: 2000, teamName: 60, teams: 30 } as const;
+export const PERSON_MAX = { name: 120, role: 120, url: 2000, email: 254, teamName: 60, teams: 30 } as const;
 
 /** The person as the sheet holds them: text fields as strings, toggles as booleans. */
 export type PersonDraft = {
@@ -26,6 +26,10 @@ export type PersonDraft = {
 	profileUrl: string;
 	photoUrl: string;
 	visible: boolean;
+	/** The email they sign in with, or ''. */
+	email: string;
+	/** What they may do when signed in, or '' for no access. */
+	access: AccessLevel | '';
 };
 
 export type PersonValues = {
@@ -39,7 +43,25 @@ export type PersonValues = {
 	profileUrl: string | null;
 	photoUrl: string | null;
 	visible: boolean;
+	/** Lower case. */
+	email: string | null;
+	access: AccessLevel | null;
 };
+
+/** ACCESS_LEVELS from the schema (a server module, so only its types can be imported here). */
+export const ACCESS = ['member', 'editor', 'owner'] as const satisfies readonly AccessLevel[];
+
+export function isAccessLevel(value: unknown): value is AccessLevel {
+	return typeof value === 'string' && (ACCESS as readonly string[]).includes(value);
+}
+
+/** The levels an editor may give or take away; owners may set any. */
+export function canSetAccess(viewer: AccessLevel, access: AccessLevel | null): boolean {
+	return viewer === 'owner' || access === null || access === 'member';
+}
+
+/** The same rule as the login form: something@something.something, no spaces. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** PERSON_KINDS from the schema (a server module, so only its types can be imported here). */
 export const KINDS = ['member', 'advisor', 'alumni'] as const satisfies readonly PersonKind[];
@@ -60,7 +82,9 @@ export function emptyPerson(teamId = ''): PersonDraft {
 		cohort: '',
 		profileUrl: '',
 		photoUrl: '',
-		visible: true
+		visible: true,
+		email: '',
+		access: ''
 	};
 }
 
@@ -111,6 +135,14 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 		errors.photo = 'Use an https:// link or a site path such as /images/..., or upload the photo.';
 	}
 
+	const email = draft.email.trim().toLowerCase();
+	if (email && (email.length > PERSON_MAX.email || !EMAIL.test(email))) {
+		errors.email = 'Use a full email address, like name@example.com.';
+	}
+	const access = isAccessLevel(draft.access) ? draft.access : null;
+	if (draft.access && !access) errors.access = 'Pick No access, Member, Editor or Owner.';
+	else if (access && !email) errors.email = 'Add their email to let them sign in.';
+
 	return {
 		values: {
 			name,
@@ -122,7 +154,9 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 			cohort: Number.isInteger(cohort) ? cohort : null,
 			profileUrl: profileUrl || null,
 			photoUrl: photoUrl || null,
-			visible: draft.visible
+			visible: draft.visible,
+			email: email || null,
+			access: email ? access : null
 		},
 		errors
 	};
@@ -147,7 +181,7 @@ export type TeamDraft = { id: string; name: string };
 export type TeamValues = { id: string | null; name: string; sortOrder: number };
 
 /** Filter values the People page uses for its other pills, so no team slug can take them. */
-export const RESERVED_SLUGS = ['all', 'everyone', 'advisors', 'alumni', 'hidden', 'no-team', 'members'] as const;
+export const RESERVED_SLUGS = ['all', 'everyone', 'advisors', 'alumni', 'hidden', 'no-team', 'members', 'sign-in'] as const;
 
 export function validateTeams(drafts: readonly TeamDraft[]): { values: TeamValues[]; errors: Errors; message?: string } {
 	const errors: Errors = {};

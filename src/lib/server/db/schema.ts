@@ -31,7 +31,20 @@ const updatedAt = timestamp('updated_at', { withTimezone: true })
 export const EDITOR_ROLES = ['owner', 'editor'] as const;
 export type EditorRole = (typeof EDITOR_ROLES)[number];
 
-/** People allowed into the admin panel. Sign in works only for emails listed here. */
+/**
+ * What a person with an email may do when they sign in (`people.access`). Members open the
+ * admin dashboard and Bambuddy; editors also change the site; owners also manage who can sign
+ * in. No access (null) means the email can't sign in.
+ */
+export const ACCESS_LEVELS = ['owner', 'editor', 'member'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+
+/**
+ * The admin sign in list from before people and accounts were merged. Kept only for editors
+ * whose email is not on the People page yet: once someone adds that email to a person, the
+ * row is moved onto them and deleted (see #lib/server/auth.ts). Read only otherwise; dropped
+ * once empty.
+ */
 export const editors = pgTable(
 	'editors',
 	{
@@ -82,11 +95,24 @@ export const people = pgTable(
 		profileUrl: text('profile_url'),
 		visible: boolean('visible').notNull().default(true),
 		sortOrder: integer('sort_order').notNull().default(0),
+		/**
+		 * The address they sign in with, always lower case. Signing in with this email links the
+		 * Supabase user to this person. Admin only: never select it in a public query.
+		 */
+		email: text('email').unique(),
+		/** What they may do when signed in; null means they can't sign in. Needs an email. */
+		access: text('access', { enum: ACCESS_LEVELS }),
+		/** Supabase auth user id, recorded at sign in. */
+		userId: uuid('user_id'),
+		lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
 		createdAt,
 		updatedAt
 	},
 	(t) => [
 		check('people_kind_check', sql`${t.kind} in ('member', 'advisor', 'alumni')`),
+		check('people_email_lower_check', sql`${t.email} = lower(btrim(${t.email}))`),
+		check('people_access_check', sql`${t.access} in ('owner', 'editor', 'member')`),
+		check('people_access_email_check', sql`${t.access} is null or ${t.email} is not null`),
 		index('people_team_idx').on(t.teamId)
 	]
 ).enableRLS();

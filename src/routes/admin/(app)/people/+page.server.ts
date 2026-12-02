@@ -2,25 +2,26 @@ import { fail } from '@sveltejs/kit';
 import { readJson, readText } from '#lib/components/admin/form-data.ts';
 import { describeDiff } from '#lib/components/admin/lists/rows.ts';
 import { isUuid, validatePerson, validateTeams, type TeamDraft } from '#lib/components/admin/people/person-form.ts';
+import { ACCESS_LABELS } from '#lib/content/labels.ts';
 import { logActivity } from '#lib/server/activity.ts';
 import { requireEditor } from '#lib/server/auth.ts';
 import {
-	createPerson,
 	deletePerson,
 	listPeople,
 	listTeams,
 	movePerson,
 	readPersonDraft,
+	savePerson,
 	saveTeams,
-	teamIds,
-	updatePerson
+	teamIds
 } from './people.server.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	const editor = requireEditor(locals);
 	const [teamRows, peopleRows] = await Promise.all([listTeams(), listPeople()]);
-	return { teams: teamRows, people: peopleRows };
+	// The sheet greys out the sign in fields this editor may not change (the server checks too).
+	return { teams: teamRows, people: peopleRows, viewer: { email: editor.email, access: editor.access } };
 };
 
 export const actions = {
@@ -36,15 +37,14 @@ export const actions = {
 			return fail(400, { message: errors.teamId ?? 'Check the highlighted fields.', errors });
 		}
 
-		if (draft.id) {
-			const found = await updatePerson(draft.id, values);
-			if (!found) return fail(404, { message: 'This person was removed. Close the panel and reload the page.', errors: {} });
-			await logActivity(editor, { entityType: 'person', entityId: draft.id, label: values.name, action: 'updated' });
-			return { message: `${values.name} saved.`, id: draft.id };
-		}
-		const id = await createPerson(values);
-		await logActivity(editor, { entityType: 'person', entityId: id, label: values.name, action: 'created' });
-		return { message: `${values.name} added.`, id };
+		const result = await savePerson(draft.id || null, values, editor);
+		if (!result.ok) return fail(result.status, { message: result.message, errors: result.errors });
+		// Access changes name the new level in Recent edits, never the email.
+		const label = result.accessChanged
+			? `${values.name} · ${values.access ? `${ACCESS_LABELS[values.access]} access` : 'No access'}`
+			: values.name;
+		await logActivity(editor, { entityType: 'person', entityId: result.id, label, action: draft.id ? 'updated' : 'created' });
+		return { message: `${values.name} ${draft.id ? 'saved' : 'added'}.`, id: result.id };
 	},
 
 	delete: async ({ request, locals }) => {
@@ -52,8 +52,9 @@ export const actions = {
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 60 });
 		if (!isUuid(id)) return fail(400, { message: 'Pick a person to remove.' });
-		const name = await deletePerson(id);
-		if (!name) return fail(404, { message: 'This person was already removed.' });
+		const result = await deletePerson(id, editor);
+		if (!result.ok) return fail(result.status, { message: result.message });
+		const { name } = result;
 		await logActivity(editor, { entityType: 'person', entityId: id, label: name, action: 'deleted' });
 		return { message: `${name} removed. They leave the site within a minute.`, deleted: id };
 	},

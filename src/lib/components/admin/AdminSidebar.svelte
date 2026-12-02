@@ -1,7 +1,8 @@
 <!--
-	The admin sidebar (AdminNav design): brand mark, the Site / Content / Library groups with
-	counts, and a footer with "View site", the signed-in editor and Sign out. Below 768px it
-	becomes the shadcn sidebar's sheet, opened from AdminTopBar. Must sit inside Sidebar.Provider.
+	The admin sidebar (AdminNav design): brand mark, the Site / Content / Library / Tools groups
+	with counts (members get only Dashboard and Bambuddy), and a footer with "View site", the
+	signed-in account and Sign out. Below 768px it becomes the shadcn sidebar's sheet, opened
+	from AdminTopBar. Must sit inside Sidebar.Provider.
 -->
 <script lang="ts">
 	import type { Component } from 'svelte';
@@ -13,6 +14,7 @@
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import PanelsTopLeftIcon from '@lucide/svelte/icons/panels-top-left';
+	import PrinterIcon from '@lucide/svelte/icons/printer';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import UsersIcon from '@lucide/svelte/icons/users';
@@ -22,16 +24,27 @@
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
 	import AdminButton from './AdminButton.svelte';
 	import BrandMark from './BrandMark.svelte';
-	import { ADMIN_NAV, isActiveAdminPath, type AdminCounts, type AdminNavKey, type AdminNavLink } from './nav.ts';
+	import { ACCESS_LABELS } from '#lib/content/labels.ts';
+	import type { AccessLevel } from '#lib/server/db/schema.ts';
+	import {
+		ADMIN_NAV,
+		MEMBER_NAV,
+		isActiveAdminPath,
+		type AdminCounts,
+		type AdminNavKey,
+		type AdminNavLink
+	} from './nav.ts';
 
 	type Props = {
-		editor: { email: string; name: string | null; role: 'owner' | 'editor' };
+		account: { email: string; name: string | null; access: AccessLevel };
 		counts: AdminCounts | null;
 		/** Number of editable pages, for the Pages badge. */
 		pageCount?: number;
 	};
 
-	let { editor, counts, pageCount }: Props = $props();
+	let { account, counts, pageCount }: Props = $props();
+
+	const nav = $derived(account.access === 'member' ? MEMBER_NAV : ADMIN_NAV);
 
 	const sidebar = useSidebar();
 
@@ -49,7 +62,8 @@
 		achievements: TrophyIcon,
 		media: ImageIcon,
 		inbox: InboxIcon,
-		settings: SlidersHorizontalIcon
+		settings: SlidersHorizontalIcon,
+		bambuddy: PrinterIcon
 	};
 
 	function countFor(link: AdminNavLink): number | null {
@@ -58,14 +72,14 @@
 		return counts?.[link.count] ?? null;
 	}
 
-	const displayName = $derived(editor.name?.trim() || editor.email);
+	const displayName = $derived(account.name?.trim() || account.email);
 	const initials = $derived.by(() => {
-		const source = editor.name?.trim() || editor.email.split('@')[0];
+		const source = account.name?.trim() || account.email.split('@')[0];
 		const parts = source.split(/[\s._-]+/).filter(Boolean);
 		const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : source.slice(0, 2);
 		return letters.toUpperCase();
 	});
-	const roleLabel = $derived(editor.role === 'owner' ? 'Owner' : 'Editor');
+	const roleLabel = $derived(ACCESS_LABELS[account.access]);
 </script>
 
 <Sidebar.Root class="border-line">
@@ -73,7 +87,7 @@
 	<aside aria-label="Admin sidebar" class="flex h-full min-h-0 flex-col">
 		<Sidebar.Header class="gap-0 px-3.5 pt-5 pb-1">
 			<div class="flex items-center justify-between gap-2 px-1.5">
-				<BrandMark href="/admin" />
+				<BrandMark href="/admin" sublabel={account.access === 'member' ? 'Members' : undefined} />
 				{#if sidebar.isMobile}
 					<AdminButton
 						variant="ghost"
@@ -89,7 +103,7 @@
 
 		<Sidebar.Content class="gap-0 px-3.5 py-4">
 			<nav aria-label="Admin" class="flex flex-col gap-[22px]">
-				{#each ADMIN_NAV as group (group.label)}
+				{#each nav as group (group.label)}
 					<Sidebar.Group class="p-0">
 						<Sidebar.GroupLabel
 							class="h-auto px-2.5 pb-1.5 font-mono text-[11px] leading-4 tracking-[0.1em] text-ink-muted uppercase"
@@ -110,6 +124,7 @@
 												<a
 													href={link.href}
 													{...props}
+													data-sveltekit-reload={link.reload ? '' : undefined}
 													data-active={active ? '' : undefined}
 													aria-current={active ? 'page' : undefined}
 												>
@@ -156,11 +171,11 @@
 						{initials}
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col">
-						<span class="truncate text-[13px] leading-[18px] font-semibold text-ink" title={editor.email}>
+						<span class="truncate text-[13px] leading-[18px] font-semibold text-ink" title={account.email}>
 							{displayName}
 						</span>
 						<span class="truncate text-xs leading-4 text-ink-muted">
-							{editor.name ? `${roleLabel} · ${editor.email}` : roleLabel}
+							{account.name ? `${roleLabel} · ${account.email}` : roleLabel}
 						</span>
 					</span>
 					<form method="POST" action="/admin/logout" class="shrink-0">

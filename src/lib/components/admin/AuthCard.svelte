@@ -20,7 +20,7 @@
 <main id="main" class="flex min-h-dvh items-center justify-center bg-graph-paper px-4 py-12 sm:px-6">
 	<div class="flex w-full max-w-[400px] flex-col gap-5">
 		<div class="flex flex-col gap-[18px] rounded-[12px] border border-line bg-surface-200 p-6 sm:p-8">
-			<BrandMark size="lg" />
+			<BrandMark size="lg" sublabel="Admin" />
 			<div class="flex flex-col gap-1">
 				<h1 class="m-0 font-display text-[26px] leading-8 font-semibold tracking-[-0.015em] text-ink">
 					{title}

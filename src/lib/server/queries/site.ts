@@ -200,6 +200,10 @@ export type PeopleByTeam = {
 	};
 };
 
+/**
+ * The People columns public pages may read. Never add email, access, userId or lastSignInAt:
+ * these pages are shared by the CDN, and their data is public.
+ */
 const personColumns = {
 	id: people.id,
 	name: people.name,

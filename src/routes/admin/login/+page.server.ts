@@ -12,7 +12,7 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 
 /** The same answer for every address, so the form never tells who is invited. */
-const SENT_MESSAGE = 'If this email is invited, a sign in link is on its way.';
+const SENT_MESSAGE = 'If this email can sign in, a sign in link is on its way.';
 const RATE_LIMITED =
 	'Too many sign in emails were asked for just now. Try again later, or continue with GitHub or Google.';
 const TOO_SOON =
@@ -30,8 +30,11 @@ type Provider = (typeof PROVIDERS)[number];
  * whether or not the address is invited.
  */
 const EMAIL_LIMITS = {
-	/** Requests from one address (an IPv6 /64). */
-	client: { max: 5, windowSeconds: 10 * 60 },
+	/**
+	 * Requests from one address (an IPv6 /64). Everyone on campus Wi-Fi or in the lab shares
+	 * one address, and every member can sign in, so this allows a room full of first sign ins.
+	 */
+	client: { max: 20, windowSeconds: 10 * 60 },
 	/** Requests for one email address. */
 	address: { max: 3, windowSeconds: 60 * 60 },
 	/**
@@ -51,7 +54,8 @@ const EMAIL_LIMITS = {
 
 /** Code entry limits, checked before Supabase sees the code. */
 const CODE_LIMITS = {
-	client: { max: 10, windowSeconds: 10 * 60 },
+	/** Shared by everyone behind one address, like the email limit above. */
+	client: { max: 30, windowSeconds: 10 * 60 },
 	address: { max: 5, windowSeconds: 10 * 60 }
 } satisfies Record<string, Limit>;
 
@@ -83,12 +87,12 @@ function readNext(form: FormData): string {
 // Supabase cookie writer may already have set cache headers for this request.
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const next = safeNext(url.searchParams.get('next'));
-	if (locals.editor) redirect(303, next);
+	if (locals.account) redirect(303, next);
 
 	// Only in `pnpm dev`: explain why the DEV_AUTH_EMAIL shortcut did not sign you in.
 	let devNotice: string | null = null;
 	if (dev && DEV_AUTH_EMAIL) {
-		devNotice = `DEV_AUTH_EMAIL is set to ${DEV_AUTH_EMAIL}, but it did not sign you in: that email is not an invited editor, or the database is unreachable. Add it to ADMIN_EMAILS in .env, check DATABASE_URL, and reload.`;
+		devNotice = `DEV_AUTH_EMAIL is set to ${DEV_AUTH_EMAIL}, but it did not sign you in: that email has no access on the People page and is not in ADMIN_EMAILS, or the database is unreachable. Add it to ADMIN_EMAILS in .env, check DATABASE_URL, and reload.`;
 	}
 
 	return {

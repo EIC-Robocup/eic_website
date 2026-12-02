@@ -1,10 +1,11 @@
 <!--
 	The right side panel for adding or editing one person: headshot, name, Listed as
-	(Member, Advisor, Alumni), team, role, lead, cohort, profile link, and whether they show on
-	the People page and the home page. Save posts to `?/save`; Remove asks first and posts to
-	`?/delete`. The page owns the draft: it sets a fresh object each time the panel opens.
+	(Member, Advisor, Alumni), team, role, lead, cohort, profile link, sign in (email and
+	access), and whether they show on the People page and the home page. Save posts to
+	`?/save`; Remove asks first and posts to `?/delete`. The page owns the draft: it sets a
+	fresh object each time the panel opens.
 
-	<PersonSheet bind:open bind:draft teams={data.teams} onclosefocus={returnFocus} />
+	<PersonSheet bind:open bind:draft teams={data.teams} viewer={data.viewer} onclosefocus={returnFocus} />
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -14,8 +15,8 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
-	import { PERSON_KIND_OPTIONS, displayRole, initials } from '#lib/content/labels.ts';
-	import type { PersonKind } from '#lib/server/db/schema.ts';
+	import { ACCESS_HINTS, ACCESS_LABELS, PERSON_KIND_OPTIONS, displayRole, initials } from '#lib/content/labels.ts';
+	import type { AccessLevel, PersonKind } from '#lib/server/db/schema.ts';
 	import AdminButton from '../AdminButton.svelte';
 	import ConfirmDelete from '../ConfirmDelete.svelte';
 	import FormField from '../FormField.svelte';
@@ -23,7 +24,7 @@
 	import ToggleRow from '../ToggleRow.svelte';
 	import { AdminForm } from '../form.svelte.ts';
 	import { inputClass, labelClass, monoInputClass, selectTriggerClass } from '../styles.ts';
-	import { PERSON_MAX, isPersonKind, validatePerson, type PersonDraft } from './person-form.ts';
+	import { ACCESS, PERSON_MAX, canSetAccess, isAccessLevel, isPersonKind, validatePerson, type PersonDraft } from './person-form.ts';
 
 	type TeamOption = { id: string; name: string };
 
@@ -32,6 +33,13 @@
 		/** The person being edited; `id` is '' when adding. Bindable: the fields edit it. */
 		draft: PersonDraft;
 		teams: TeamOption[];
+		/** Who is editing: editors may only give or take away Member access. */
+		viewer: { email: string; access: AccessLevel };
+		/**
+		 * The person's sign in as saved, before any edits here (empty for a new person). Editors
+		 * can't change an editor's or owner's sign in, and nobody can change their own.
+		 */
+		saved?: { email: string; access: AccessLevel | ''; alwaysOwner: boolean };
 		/** After a save, with the person's id. */
 		onsaved?: (id: string) => void;
 		ondeleted?: () => void;
@@ -39,7 +47,16 @@
 		onclosefocus?: (event: Event) => void;
 	};
 
-	let { open = $bindable(false), draft = $bindable(), teams, onsaved, ondeleted, onclosefocus }: Props = $props();
+	let {
+		open = $bindable(false),
+		draft = $bindable(),
+		teams,
+		viewer,
+		saved = { email: '', access: '', alwaysOwner: false },
+		onsaved,
+		ondeleted,
+		onclosefocus
+	}: Props = $props();
 
 	const isNew = $derived(!draft.id);
 	const formId = 'person-form';
@@ -87,6 +104,30 @@
 				: 'Leave empty for members to show their team name.'
 	);
 	const shownRole = $derived(draft.role.trim() || defaultRole);
+
+	/* Sign in: who may change it, and Member picked for a member as soon as an email goes in. */
+	const isYou = $derived(saved.email !== '' && saved.email === viewer.email);
+	const signInLocked = $derived(
+		isYou || (viewer.access !== 'owner' && (!canSetAccess(viewer.access, saved.access || null) || saved.alwaysOwner))
+	);
+	const lockedHint = $derived(
+		isYou
+			? 'This is you. Ask an owner to change your sign in.'
+			: 'Only owners can change an editor’s or owner’s sign in.'
+	);
+	function setEmail(value: string) {
+		const had = draft.email.trim() !== '';
+		const has = value.trim() !== '';
+		draft.email = value;
+		if (!had && has && !draft.access && draft.kind === 'member') draft.access = 'member';
+		if (had && !has) draft.access = '';
+	}
+	const accessLabel = (access: AccessLevel | '') => (access ? ACCESS_LABELS[access] : 'No access');
+	const accessHint = $derived.by(() => {
+		if (saved.alwaysOwner) return 'Always an owner: this email is in ADMIN_EMAILS.';
+		if (!draft.email.trim()) return 'Add their email to let them sign in.';
+		return ACCESS_HINTS[draft.access || 'none'];
+	});
 </script>
 
 <Sheet.Root bind:open>
@@ -246,6 +287,71 @@
 					</FormField>
 				</div>
 
+				<fieldset class="m-0 flex min-w-0 flex-col gap-3.5 rounded-lg border border-line bg-surface-100/50 p-3.5">
+					<legend class="sr-only">Sign in</legend>
+					<span class="text-label text-[11px] leading-4 text-ink-muted" aria-hidden="true">Sign in</span>
+					{#if signInLocked}
+						<input type="hidden" name="email" value={draft.email} />
+						<input type="hidden" name="access" value={draft.access || 'none'} />
+						<dl class="m-0 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[13px] leading-5">
+							<dt class="text-ink-muted">Email</dt>
+							<dd class="m-0 font-mono text-xs leading-5 text-ink [overflow-wrap:anywhere]">{draft.email || 'None'}</dd>
+							<dt class="text-ink-muted">Access</dt>
+							<dd class="m-0 text-ink">{saved.alwaysOwner ? 'Owner' : accessLabel(draft.access)}</dd>
+						</dl>
+						<p class="m-0 text-xs leading-[18px] text-ink-muted">{lockedHint}</p>
+					{:else}
+						<FormField
+							label="Email"
+							optional
+							error={errors.email}
+							hint="The address of their Google or GitHub account, or the inbox for sign in links."
+						>
+							{#snippet children(attrs)}
+								<Input
+									{...attrs}
+									name="email"
+									type="email"
+									inputmode="email"
+									bind:value={() => draft.email, setEmail}
+									maxlength={PERSON_MAX.email}
+									placeholder="name@example.com"
+									autocomplete="off"
+									spellcheck="false"
+									class={monoInputClass}
+								/>
+							{/snippet}
+						</FormField>
+						<FormField label="Access" error={errors.access} hint={accessHint}>
+							{#snippet children(attrs)}
+								<Select.Root
+									type="single"
+									name="access"
+									disabled={!draft.email.trim()}
+									bind:value={
+										() => draft.access || 'none',
+										(value: string) => (draft.access = isAccessLevel(value) ? value : '')
+									}
+								>
+									<Select.Trigger {...attrs} class={selectTriggerClass}>{accessLabel(draft.access)}</Select.Trigger>
+									<Select.Content class="border border-line bg-surface-200">
+										<Select.Item value="none" label="No access" class="min-h-10 text-ink-muted" />
+										{#each ACCESS as level (level)}
+											<Select.Item
+												value={level}
+												label={ACCESS_LABELS[level]}
+												disabled={!canSetAccess(viewer.access, level)}
+												class="min-h-10"
+											/>
+										{/each}
+									</Select.Content>
+								</Select.Root>
+								{#if !draft.email.trim()}<input type="hidden" name="access" value="none" />{/if}
+							{/snippet}
+						</FormField>
+					{/if}
+				</fieldset>
+
 				<div class="flex flex-col gap-3.5 rounded-lg border border-line bg-surface-100/50 p-3.5">
 					<ToggleRow
 						name="visible"
@@ -275,7 +381,8 @@
 			>
 				{isNew ? 'Add person' : 'Save'}
 			</AdminButton>
-			{#if !isNew}
+			<!-- Yourself, or (for editors) an editor or owner: the server refuses, so don't offer it. -->
+			{#if !isNew && !signInLocked}
 				<ConfirmDelete
 					action="?/delete"
 					id={draft.id}

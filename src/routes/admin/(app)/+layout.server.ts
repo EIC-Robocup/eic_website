@@ -30,13 +30,22 @@ async function loadCounts(): Promise<AdminCounts> {
 	};
 }
 
+/** The admin pages a member may open (route ids). Everything else is for editors. */
+const MEMBER_ROUTES = new Set(['/admin/(app)', '/admin/(app)/bambuddy']);
+
 /**
- * Every admin page needs a signed-in, invited editor (set on locals by hooks.server.ts).
- * Pages still call requireEditor(locals) in their own loads and actions.
+ * Every admin page needs someone signed in who may (set on locals by hooks.server.ts). Members
+ * only get the dashboard and Bambuddy; any other admin address sends them to the dashboard.
+ * Pages still call requireEditor(locals) (or requireAccount) in their own loads and actions.
  */
-export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
-	if (!locals.editor) {
+export const load: LayoutServerLoad = async ({ locals, url, route, depends }) => {
+	if (!locals.account) {
 		redirect(303, `/admin/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+	}
+	if (!locals.editor) {
+		// Read route.id only here, so editors' layout data isn't reloaded on every navigation.
+		if (!MEMBER_ROUTES.has(route.id ?? '')) redirect(303, '/admin');
+		return { account: locals.account, isEditor: false, counts: null, pageCount: 0 };
 	}
 	depends('admin:counts');
 
@@ -48,5 +57,5 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 		console.error('Could not load the admin counts', err);
 	}
 
-	return { editor: locals.editor, counts, pageCount: PAGE_KEYS.length };
+	return { account: locals.editor, isEditor: true, counts, pageCount: PAGE_KEYS.length };
 };

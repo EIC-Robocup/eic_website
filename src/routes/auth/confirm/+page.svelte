@@ -23,7 +23,7 @@
 
 <AuthCard
 	title="Continue to sign in"
-	description="One more click and you are in the EIC Chula content editor."
+	description="One more click and you are signed in to EIC Chula."
 >
 	<!-- No action attribute: posts back to this URL, token and all. -->
 	<form method="POST" class="flex flex-col gap-3" {onsubmit}>

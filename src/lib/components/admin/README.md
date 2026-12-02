@@ -64,8 +64,10 @@ Import with the extension: `#lib/components/admin/PageHeader.svelte`,
 
 ## 2. Actions: the contract
 
-Every load and action starts with `requireEditor(locals)` (or `requireOwner`). Validate on the
-server. Then:
+Every load and action starts with `requireEditor(locals)` (or `requireOwner`). It answers 401
+when nobody is signed in (the toast offers to sign in again) and 403 "Only editors can do this."
+for a signed-in member. Pages members may open (the dashboard, Bambuddy) use
+`requireAccount(locals)` instead. Validate on the server. Then:
 
 | Outcome | Return | What the page shows |
 | --- | --- | --- |

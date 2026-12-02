@@ -14,12 +14,11 @@ import {
 	slugify
 } from '#lib/components/admin/posts/post-fields.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import type { SessionEditor } from '#lib/server/auth.ts';
+import { accountNameFor, findAccountName, type SessionEditor } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import {
 	POST_CATEGORIES,
 	POST_STATUSES,
-	editors,
 	posts,
 	projects,
 	teams,
@@ -84,9 +83,8 @@ export function blankPost(editor: SessionEditor): EditorPost {
 export async function loadEditorPost(id: string): Promise<EditorPost | null> {
 	if (!isUuid(id)) return null;
 	const [row] = await db
-		.select({ post: posts, editorName: editors.name })
+		.select({ post: posts, editorName: accountNameFor(posts.updatedBy) })
 		.from(posts)
-		.leftJoin(editors, eq(editors.email, posts.updatedBy))
 		.where(eq(posts.id, id))
 		.limit(1);
 	if (!row) return null;
@@ -348,8 +346,7 @@ export async function savePost(
 			row.updatedBy &&
 			row.updatedBy !== editor.email
 		) {
-			const [who] = await db.select({ name: editors.name }).from(editors).where(eq(editors.email, row.updatedBy)).limit(1);
-			const by = who?.name || row.updatedBy;
+			const by = (await findAccountName(row.updatedBy)) || row.updatedBy;
 			return {
 				ok: false,
 				failure: fail(409, {

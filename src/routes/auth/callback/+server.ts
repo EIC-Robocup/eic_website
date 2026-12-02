@@ -11,7 +11,7 @@ import type { RequestHandler } from './$types';
 /**
  * Where GitHub and Google sign in (and PKCE email links) come back to:
  * `/auth/callback?code=...&next=/admin/...` (plus `sb_flow_id` when several flows are in flight).
- * Exchanges the code for a session, then lets only invited editors in.
+ * Exchanges the code for a session, then lets in only people who may sign in.
  */
 export const GET: RequestHandler = async (event) => {
 	const { url, locals, cookies } = event;

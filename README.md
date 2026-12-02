@@ -5,11 +5,14 @@ robotics team behind Walkie and our RoboCup@Home entries. Live at https://eicchu
 
 - **Public site**: Home, Projects, project pages, People, Blog, About (achievements, archive,
   join, contact), plus an RSS feed at `/rss.xml` and `/sitemap.xml`.
-- **Admin panel** at `/admin`: editors sign in with GitHub, Google or an email link (invited
-  accounts only) and edit everything the site shows: page sections, projects, posts, people,
-  achievements, archive photos, sponsors, papers and media. Contact form messages land in the
-  admin inbox. Posts are Markdown stored in the database, so publishing needs no redeploy.
-  Saved changes show on the public site within about a minute (see "Caching" below).
+- **Admin panel** at `/admin`: people sign in with GitHub, Google or an email link. Who may
+  sign in is set on the People page: a person's email and their access (Member, Editor or
+  Owner). Editors and owners edit everything the site shows: page sections, projects, posts,
+  people, achievements, archive photos, sponsors, papers and media. Members get a short
+  dashboard and `/admin/bambuddy`, which sends them on to the club's print farm (Bambuddy).
+  Contact form messages land in the admin inbox. Posts are Markdown stored in the database, so
+  publishing needs no redeploy. Saved changes show on the public site within about a minute
+  (see "Caching" below).
 
 ## Stack
 
@@ -45,7 +48,7 @@ For a database on your machine, pick one:
 
 To use the admin panel locally without signing in, set `DEV_AUTH_EMAIL` and `ADMIN_EMAILS` to
 the same address in `.env` (for example `you@example.com`). `ADMIN_EMAILS` makes that address
-an owner on a fresh database, which has no editors. `DEV_AUTH_EMAIL` only works in `pnpm dev`.
+an owner on a fresh database, where nobody has access yet. `DEV_AUTH_EMAIL` only works in `pnpm dev`.
 
 ## Setting up production
 
@@ -127,7 +130,7 @@ copy would hand every visitor an old one. Nothing else is: the admin panel and s
 `private, no-store`, and Vercel's CDN doesn't keep responses without `s-maxage` (`/auth/*`,
 `/api/health`).
 
-Because of this, **no `(site)` load may read `locals.user`, `locals.editor` or cookies**: the
+Because of this, **no `(site)` load may read `locals.getUser()`, `locals.account` or cookies**: the
 CDN would hand one visitor's page to everyone.
 
 ### Rate limits

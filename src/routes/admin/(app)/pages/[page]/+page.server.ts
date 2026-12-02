@@ -17,11 +17,11 @@ import {
 	type SectionDraft
 } from '#lib/components/admin/sections/values.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { accountNameFor, requireEditor } from '#lib/server/auth.ts';
 import { getPageSections } from '#lib/server/content.ts';
 import { getSiteCounts } from '#lib/server/queries/site.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors, siteSections } from '#lib/server/db/schema.ts';
+import { siteSections } from '#lib/server/db/schema.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function pageKeyOr404(value: string): PageKey {
@@ -45,10 +45,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				key: siteSections.key,
 				updatedAt: siteSections.updatedAt,
 				updatedBy: siteSections.updatedBy,
-				editorName: editors.name
+				editorName: accountNameFor(siteSections.updatedBy)
 			})
 			.from(siteSections)
-			.leftJoin(editors, eq(editors.email, siteSections.updatedBy))
 			.where(eq(siteSections.page, page)),
 		// For the live preview of the home page numbers. null: the preview says it can't read them.
 		page === 'home'

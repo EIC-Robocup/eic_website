@@ -51,7 +51,9 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 - `src/lib/content/sections.ts`: editable page sections (fields + designed default copy).
   Public pages read them through `getPageSections(page)` from `#lib/server/content.ts`; the admin
   Pages editor renders forms from the same field definitions.
-- `src/lib/server/`: `auth.ts` (editors, `requireEditor`, `requireOwner`), `activity.ts`
+- `src/lib/server/`: `auth.ts` (accounts: `findAccount`, `requireAccount`, `requireEditor`,
+  `requireOwner`), `access.ts` (who may give which access), `bambuddy.ts` (the print farm's
+  address), `activity.ts`
   (`logActivity` for the dashboard feed), `storage.ts` (the `media` bucket; the browser PUTs
   uploads straight to Storage with a signed URL from `/admin/api/upload`, then calls
   `/admin/api/upload/complete`), `markdown.ts` (post rendering + sanitising;
@@ -81,7 +83,7 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 
 - Public pages are shared by Vercel's CDN for 60 s (`publicCache` in `hooks.server.ts`), all
   but `/about`, whose contact form token must be fresh. A `(site)` load must never read
-  `locals.user`, `locals.editor`, cookies or anything else per visitor, or one visitor's page
+  `locals.getUser()`, `locals.account`, cookies or anything else per visitor, or one visitor's page
   is served to everyone. Editors' changes show within a minute.
 - The Content-Security-Policy is in `vite.config.ts` (`csp`, hash mode). A new embed provider
   needs its player origin in `frame-src` (plus `markdown/embeds.ts`, `markdown/sanitize.ts`
@@ -99,9 +101,19 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 
 ## Admin panel rules
 
-- The hook refuses non-GET requests to `/admin/**` without an invited editor, and the admin layout
-  redirects page loads to `/admin/login`. Still call `requireEditor(locals)` (or `requireOwner`) at
-  the top of every admin action and load.
+- Accounts live on `people`: `email` (lower case, unique) plus `access` (`owner`, `editor`,
+  `member`, or null for no sign in). Signing in links the verified email to that person
+  (`findAccount` in `auth.ts`). ADMIN_EMAILS are always owners. The old `editors` table only
+  counts for emails not on the People page yet, and a row moves onto the person when someone
+  adds that email. Never select `email`, `access` or `user_id` in a public query.
+- `locals.account` is anyone signed in who may (members too); `locals.editor` is set only for
+  editors and owners. Members may open the dashboard and `/admin/bambuddy` only (the
+  `MEMBER_ROUTES` in the admin layout); the hook answers any other non-GET or API request with
+  403 for them and 401 when nobody is signed in.
+- Call `requireEditor(locals)` (or `requireOwner`) at the top of every admin action and load
+  that reads or changes content; `requireAccount(locals)` only for pages members may use. Access
+  changes go through `accessChangeError` in `access.ts`: editors give and take Member only, and
+  nobody changes their own sign in.
 - Validate every input on the server (valibot or explicit checks). Return `fail(400, {...})` with
   field messages; show success and errors with toasts (`svelte-sonner`).
 - Call `logActivity(editor, {...})` after every create, update and delete.

@@ -3,6 +3,7 @@
  * Client safe: only type imports from the server schema.
  */
 import type {
+	AccessLevel,
 	EditorRole,
 	MessageTopic,
 	PersonKind,
@@ -105,6 +106,21 @@ export const EDITOR_ROLE_LABELS = {
 	owner: 'Owner',
 	editor: 'Editor'
 } as const satisfies Record<EditorRole, string>;
+
+/** `people.access`: what someone may do when they sign in. */
+export const ACCESS_LABELS = {
+	owner: 'Owner',
+	editor: 'Editor',
+	member: 'Member'
+} as const satisfies Record<AccessLevel, string>;
+
+/** One line on what each access level allows, for the People sheet. */
+export const ACCESS_HINTS = {
+	none: 'Their email is kept, but they can’t sign in.',
+	member: 'Can sign in to the admin dashboard and open Bambuddy.',
+	editor: 'Can also change everything on the site.',
+	owner: 'Can also give Editor and Owner access.'
+} as const satisfies Record<AccessLevel | 'none', string>;
 
 /** Look up a label, falling back to the raw value for anything unknown. */
 export function labelFor<K extends string>(labels: Record<K, string>, value: string | null | undefined): string {
