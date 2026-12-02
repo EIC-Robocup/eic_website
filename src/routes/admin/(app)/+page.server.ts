@@ -1,5 +1,7 @@
 import { isPageKey } from '#lib/content/sections.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { CONTENT_PERMISSIONS, can, canAny, type Permission } from '#lib/permissions.ts';
+import { requireAccount } from '#lib/server/auth.ts';
+import { bambuddyOrigin } from '#lib/server/bambuddy.ts';
 import {
 	getDashboardCounts,
 	listDraftPosts,
@@ -79,15 +81,60 @@ type DashboardEdit = {
 	href: string | null;
 };
 
-export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+/** Which permission shows each kind of edit in Recent edits (types from the logActivity calls). */
+const ACTIVITY_PERMISSIONS: Record<string, Permission> = {
+	post: 'posts.edit',
+	project: 'projects.edit',
+	page: 'pages.edit',
+	person: 'people.edit',
+	team: 'people.edit',
+	achievement: 'lists.edit',
+	publication: 'lists.edit',
+	archive: 'lists.edit',
+	sponsor: 'lists.edit',
+	media: 'media.manage',
+	message: 'inbox.manage',
+	editor: 'settings.view'
+};
 
-	let counts: DashboardCounts | null = null;
+/** Which permission each dashboard number needs. */
+const COUNT_PERMISSIONS = {
+	projects: 'projects.edit',
+	posts: 'posts.edit',
+	people: 'people.edit',
+	achievements: 'lists.edit',
+	messages: 'inbox.manage'
+} as const satisfies Record<keyof DashboardCounts, Permission>;
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const account = requireAccount(locals);
+	const { permissions } = account;
+	const bambuddy = { allowed: can(permissions, 'bambuddy.use'), ready: bambuddyOrigin() !== null };
+
+	// Roles that can't edit anything (members) get a short dashboard: no numbers, edits or drafts.
+	if (!canAny(permissions, CONTENT_PERMISSIONS)) {
+		return { member: true, bambuddy, counts: null, edits: [] as DashboardEdit[], drafts: [] as DraftPost[], now: new Date() };
+	}
+
+	let counts: Partial<DashboardCounts> | null = null;
 	let edits: DashboardEdit[] = [];
 	let drafts: DraftPost[] = [];
 	try {
-		const [c, activity, d] = await Promise.all([getDashboardCounts(), listRecentActivity(8), listDraftPosts(5)]);
-		counts = c;
+		const canDrafts = can(permissions, 'posts.edit');
+		const [c, activity, d] = await Promise.all([
+			getDashboardCounts(),
+			listRecentActivity(
+				8,
+				Object.keys(ACTIVITY_PERMISSIONS).filter((type) => can(permissions, ACTIVITY_PERMISSIONS[type]))
+			),
+			canDrafts ? listDraftPosts(5) : Promise.resolve([])
+		]);
+		// Only the numbers for lists this role can open.
+		counts = Object.fromEntries(
+			(Object.keys(COUNT_PERMISSIONS) as (keyof DashboardCounts)[])
+				.filter((key) => can(permissions, COUNT_PERMISSIONS[key]))
+				.map((key) => [key, c[key]])
+		);
 		drafts = d;
 		edits = activity.map((row) => ({
 			id: row.id,
@@ -105,5 +152,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 		console.error('Could not load the dashboard', err);
 	}
 
-	return { counts, edits, drafts, now: new Date() };
+	return { member: false, bambuddy, counts, edits, drafts, now: new Date() };
 };

@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { readText } from '#lib/components/admin/form-data.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor, type SessionEditor } from '#lib/server/auth.ts';
+import { requirePermission, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { messages } from '#lib/server/db/schema.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT = 500;
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'inbox.manage');
 	const rows = await db
 		.select({
 			id: messages.id,
@@ -40,7 +40,7 @@ const GONE = 'That message is no longer in the inbox. It may have been deleted.'
 
 /** Run an update on one message and log it. Returns the action result. */
 async function change(
-	editor: SessionEditor,
+	editor: SessionAccount,
 	id: string | null,
 	set: Partial<typeof messages.$inferInsert>,
 	activity: string | null,
@@ -62,7 +62,7 @@ async function change(
 export const actions = {
 	/** Sent by the page when a message is opened. Not logged: reading is not an edit. */
 	read: async ({ locals, request }) => {
-		requireEditor(locals);
+		requirePermission(locals, 'inbox.manage');
 		const id = await readId(request);
 		if (!id) return fail(400, { message: GONE });
 		await db
@@ -73,22 +73,22 @@ export const actions = {
 	},
 
 	unread: async ({ locals, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'inbox.manage');
 		return change(editor, await readId(request), { readAt: null }, 'marked unread', 'Marked as unread.');
 	},
 
 	archive: async ({ locals, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'inbox.manage');
 		return change(editor, await readId(request), { archived: true }, 'archived', 'Archived.');
 	},
 
 	unarchive: async ({ locals, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'inbox.manage');
 		return change(editor, await readId(request), { archived: false }, 'moved to inbox', 'Moved back to the inbox.');
 	},
 
 	delete: async ({ locals, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'inbox.manage');
 		const id = await readId(request);
 		if (!id) return fail(400, { message: GONE });
 		const [row] = await db

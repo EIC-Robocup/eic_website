@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { sql } from 'drizzle-orm';
 import { PAGE_KEYS } from '#lib/content/sections.ts';
 import type { AdminCounts } from '#lib/components/admin/nav.ts';
+import { CONTENT_PERMISSIONS, can, canAny, type Permission } from '#lib/permissions.ts';
 import { db } from '#lib/server/db/index.ts';
 import { achievements, messages, people, posts, projects } from '#lib/server/db/schema.ts';
 import type { LayoutServerLoad } from './$types';
@@ -30,23 +31,42 @@ async function loadCounts(): Promise<AdminCounts> {
 	};
 }
 
+/** Which permission each sidebar badge needs: nobody gets numbers for lists they can't open. */
+const COUNT_PERMISSIONS = {
+	projects: 'projects.edit',
+	posts: 'posts.edit',
+	people: 'people.edit',
+	achievements: 'lists.edit',
+	unread: 'inbox.manage'
+} as const satisfies Record<keyof AdminCounts, Permission>;
+
 /**
- * Every admin page needs a signed-in, invited editor (set on locals by hooks.server.ts).
- * Pages still call requireEditor(locals) in their own loads and actions.
+ * Every admin page needs someone signed in with a role (set on locals by hooks.server.ts). The
+ * sidebar shows only what their role opens; pages still check their own permission with
+ * requirePermission (a page they can't open answers 403 inside the admin shell).
  */
 export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
-	if (!locals.editor) {
+	if (!locals.account) {
 		redirect(303, `/admin/login?next=${encodeURIComponent(url.pathname + url.search)}`);
 	}
-	depends('admin:counts');
+	const account = locals.account;
+	const permissions = account.permissions;
 
-	let counts: AdminCounts | null = null;
-	try {
-		counts = await loadCounts();
-	} catch (err) {
-		// The shell still renders; the badges just go missing.
-		console.error('Could not load the admin counts', err);
+	let counts: Partial<AdminCounts> | null = null;
+	if (canAny(permissions, CONTENT_PERMISSIONS)) {
+		depends('admin:counts');
+		try {
+			const all = await loadCounts();
+			counts = Object.fromEntries(
+				(Object.keys(COUNT_PERMISSIONS) as (keyof AdminCounts)[])
+					.filter((key) => can(permissions, COUNT_PERMISSIONS[key]))
+					.map((key) => [key, all[key]])
+			);
+		} catch (err) {
+			// The shell still renders; the badges just go missing.
+			console.error('Could not load the admin counts', err);
+		}
 	}
 
-	return { editor: locals.editor, counts, pageCount: PAGE_KEYS.length };
+	return { account, counts, pageCount: can(permissions, 'pages.edit') ? PAGE_KEYS.length : 0 };
 };

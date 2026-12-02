@@ -1,8 +1,8 @@
 /**
- * Read queries for the admin dashboard. Admin loads still call requireEditor first.
+ * Read queries for the admin dashboard. Admin loads still check permissions first.
  * These see every row, published or not.
  */
-import { and, asc, count, desc, eq, isNull, max, min, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, max, min, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import {
 	achievements,
@@ -116,10 +116,13 @@ export async function getDashboardCounts(): Promise<DashboardCounts> {
 }
 
 /** "Recent edits": the newest activity entries (see logActivity in #lib/server/activity.ts). */
-export async function listRecentActivity(limit = 8): Promise<Activity[]> {
+/** The newest edits, only of these entity types (the ones the viewer's role can open). */
+export async function listRecentActivity(limit: number, types: readonly string[]): Promise<Activity[]> {
+	if (!types.length) return [];
 	return db
 		.select()
 		.from(activity)
+		.where(inArray(activity.entityType, [...types]))
 		.orderBy(desc(activity.createdAt), asc(activity.id))
 		.limit(Math.max(1, Math.min(limit, 100)));
 }

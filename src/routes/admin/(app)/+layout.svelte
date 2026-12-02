@@ -20,7 +20,7 @@
 </a>
 
 <Sidebar.Provider>
-	<AdminSidebar editor={data.editor} counts={data.counts} pageCount={data.pageCount} />
+	<AdminSidebar account={data.account} counts={data.counts} pageCount={data.pageCount} />
 	<Sidebar.Inset id="admin-main" tabindex={-1} class="min-w-0 bg-surface-100 outline-none">
 		<AdminTopBar />
 		<div class="mx-auto flex w-full max-w-[1272px] min-w-0 flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 md:px-9 md:pt-7">

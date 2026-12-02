@@ -9,7 +9,7 @@ import { isUuid, type Errors } from '../lists/rows.ts';
 export { isUuid };
 
 /** Longest values each field keeps. */
-export const PERSON_MAX = { name: 120, role: 120, url: 2000, teamName: 60, teams: 30 } as const;
+export const PERSON_MAX = { name: 120, role: 120, url: 2000, email: 254, teamName: 60, teams: 30 } as const;
 
 /** The person as the sheet holds them: text fields as strings, toggles as booleans. */
 export type PersonDraft = {
@@ -26,6 +26,10 @@ export type PersonDraft = {
 	profileUrl: string;
 	photoUrl: string;
 	visible: boolean;
+	/** The email they sign in with, or ''. */
+	email: string;
+	/** Their role when signed in (a role id), or '' for no access. */
+	roleId: string;
 };
 
 export type PersonValues = {
@@ -39,7 +43,16 @@ export type PersonValues = {
 	profileUrl: string | null;
 	photoUrl: string | null;
 	visible: boolean;
+	/** Lower case. */
+	email: string | null;
+	roleId: string | null;
 };
+
+/** What a role id looks like (roles.id). The server checks the role exists. */
+const ROLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** The same rule as the login form: something@something.something, no spaces. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** PERSON_KINDS from the schema (a server module, so only its types can be imported here). */
 export const KINDS = ['member', 'advisor', 'alumni'] as const satisfies readonly PersonKind[];
@@ -60,7 +73,9 @@ export function emptyPerson(teamId = ''): PersonDraft {
 		cohort: '',
 		profileUrl: '',
 		photoUrl: '',
-		visible: true
+		visible: true,
+		email: '',
+		roleId: ''
 	};
 }
 
@@ -111,6 +126,14 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 		errors.photo = 'Use an https:// link or a site path such as /images/..., or upload the photo.';
 	}
 
+	const email = draft.email.trim().toLowerCase();
+	if (email && (email.length > PERSON_MAX.email || !EMAIL.test(email))) {
+		errors.email = 'Use a full email address, like name@example.com.';
+	}
+	const roleId = ROLE_ID.test(draft.roleId) ? draft.roleId : null;
+	if (draft.roleId && !roleId) errors.roleId = 'Pick a role, or No access.';
+	else if (roleId && !email) errors.email = 'Add their email to let them sign in.';
+
 	return {
 		values: {
 			name,
@@ -122,7 +145,9 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 			cohort: Number.isInteger(cohort) ? cohort : null,
 			profileUrl: profileUrl || null,
 			photoUrl: photoUrl || null,
-			visible: draft.visible
+			visible: draft.visible,
+			email: email || null,
+			roleId: email ? roleId : null
 		},
 		errors
 	};
@@ -147,7 +172,7 @@ export type TeamDraft = { id: string; name: string };
 export type TeamValues = { id: string | null; name: string; sortOrder: number };
 
 /** Filter values the People page uses for its other pills, so no team slug can take them. */
-export const RESERVED_SLUGS = ['all', 'everyone', 'advisors', 'alumni', 'hidden', 'no-team', 'members'] as const;
+export const RESERVED_SLUGS = ['all', 'everyone', 'advisors', 'alumni', 'hidden', 'no-team', 'members', 'sign-in'] as const;
 
 export function validateTeams(drafts: readonly TeamDraft[]): { values: TeamValues[]; errors: Errors; message?: string } {
 	const errors: Errors = {};

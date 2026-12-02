@@ -3,7 +3,7 @@ import { desc, eq, like } from 'drizzle-orm';
 import { readText } from '#lib/components/admin/form-data.ts';
 import { LIMITS } from '#lib/components/admin/posts/post-fields.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { posts } from '#lib/server/db/schema.ts';
 import { clip } from '#lib/utils.js';
@@ -11,7 +11,7 @@ import { isUuid } from './posts.server.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'posts.edit');
 	const rows = await db
 		.select({
 			id: posts.id,
@@ -43,7 +43,7 @@ async function copySlug(slug: string): Promise<string> {
 export const actions = {
 	/** A draft copy of a post (title, body, cover, tags...), opened in the editor. */
 	duplicate: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'posts.edit');
 		const id = readText(await request.formData(), 'id');
 		if (!isUuid(id)) return fail(400, { message: 'Choose a post to copy.' });
 		const [source] = await db.select().from(posts).where(eq(posts.id, id)).limit(1);

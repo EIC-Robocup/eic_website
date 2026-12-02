@@ -66,7 +66,9 @@ Then add the variables the integration doesn't know about:
 
 | Name | Value | Environments |
 | --- | --- | --- |
-| `ADMIN_EMAILS` | Your email (comma separated for several people). These people can always sign in and become owners. | Production, Preview |
+| `ADMIN_EMAILS` | Your email (comma separated for several people). These people can always sign in, as owners. | Production, Preview |
+| `BAMBUDDY_URL` | Optional. The print farm's address, where `/admin/bambuddy` sends signed-in members. Defaults to `https://bambu-farm.eicchula.club`. | Production, Preview |
+| `BAMBUDDY_OAUTH_CLIENT_ID` | Optional. The Bambuddy app's client id from Supabase (Authentication → OAuth Apps), for signing in to Bambuddy with EIC Chula. Set it only when you follow [Bambuddy single sign on](setup-bambuddy-sso.md). | Production |
 | `CRON_SECRET` | Optional but recommended. A random string of 16 or more characters, for example from `openssl rand -hex 24`. Vercel sends it with each cron call, so only the cron can run the daily tidy up (step 7). Mark it **Sensitive**. | Production |
 
 Do **not** add `DATABASE_URL` on Vercel when the integration is connected: the site prefers

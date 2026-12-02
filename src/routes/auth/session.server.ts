@@ -1,15 +1,16 @@
 /**
  * Shared sign in plumbing for /auth/callback, /auth/confirm, /admin/login and /admin/logout.
  *
- * Every successful Supabase sign in ends in `completeSignIn`, which checks the verified email
- * against the editors table. Anyone not invited is signed out straight away, and the Supabase
- * user that sign in just created is deleted (best effort).
+ * Every successful Supabase sign in ends in `completeSignIn`, which looks the verified email
+ * up on the People page (and ADMIN_EMAILS, and the old editors list). Anyone who may not sign
+ * in is signed out straight away, and the Supabase user that sign in just created is deleted
+ * (best effort) unless a People entry or an old editor row has that email.
  */
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
 import { eq, or } from 'drizzle-orm';
-import { findEditor, markSignedIn, normalizeEmail, safeNext } from '#lib/server/auth.ts';
+import { findAccount, markSignedIn, normalizeEmail, safeNext } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors } from '#lib/server/db/schema.ts';
+import { editors, people } from '#lib/server/db/schema.ts';
 import { getAdminClient } from '#lib/server/supabase.ts';
 
 /** Error codes /admin/login?error= understands. */
@@ -23,12 +24,12 @@ export type LoginErrorCode =
 
 const LOGIN_ERRORS: Record<LoginErrorCode, string> = {
 	not_invited:
-		'That account is not invited to the admin panel. Ask the team leader to invite the email you signed in with.',
+		'That email can’t sign in here yet. Ask an editor to add the email you signed in with to your entry on the People page.',
 	link_expired:
 		'That sign in link has expired, was already used, or was opened in another browser. Request a new one.',
 	auth_failed: 'Sign in did not go through. Try again.',
 	not_configured: 'Sign in is not set up on this site yet.',
-	unavailable: 'We could not check your invite just now. Try again in a minute.',
+	unavailable: 'We could not check your access just now. Try again in a minute.',
 	unverified: 'That account has no verified email address. Verify it with the provider, then try again.'
 };
 
@@ -119,18 +120,30 @@ export async function signOutQuietly(event: Pick<RequestEvent, 'locals' | 'cooki
 	}
 }
 
-/** Delete the Supabase user a refused sign in just created. Never throws. */
+/**
+ * Delete the Supabase user a refused sign in just created. Never throws. Kept whenever a People
+ * entry or an old editor row has this email or user id, even with no access, so someone whose
+ * access comes back gets the same Supabase user again (single sign on for Bambuddy, planned,
+ * will rely on that id).
+ */
 async function removeUninvitedUser(email: string, userId: string): Promise<void> {
 	const admin = getAdminClient();
 	if (!admin) return;
 	try {
-		// Only when nothing in the editors table points at this person.
-		const [row] = await db
-			.select({ id: editors.id })
-			.from(editors)
-			.where(or(eq(editors.email, normalizeEmail(email)), eq(editors.userId, userId)))
-			.limit(1);
-		if (row) return;
+		const normalized = normalizeEmail(email);
+		const [[person], [editor]] = await Promise.all([
+			db
+				.select({ id: people.id })
+				.from(people)
+				.where(or(eq(people.email, normalized), eq(people.userId, userId)))
+				.limit(1),
+			db
+				.select({ id: editors.id })
+				.from(editors)
+				.where(or(eq(editors.email, normalized), eq(editors.userId, userId)))
+				.limit(1)
+		]);
+		if (person || editor) return;
 		const { error } = await admin.auth.admin.deleteUser(userId);
 		if (error) console.warn('Could not delete the uninvited auth user', error.message);
 	} catch (err) {
@@ -139,8 +152,8 @@ async function removeUninvitedUser(email: string, userId: string): Promise<void>
 }
 
 /**
- * Finish a sign in once Supabase has set the session cookies: check the verified email
- * against the editors table and return where to send the browser. Callers redirect:
+ * Finish a sign in once Supabase has set the session cookies: look the verified email up and
+ * return where to send the browser. Callers redirect:
  *
  *     redirect(303, await completeSignIn(event, next));
  *
@@ -155,15 +168,16 @@ export async function completeSignIn(
 
 	let userId: string | undefined;
 	let email: string | undefined;
-	let emailVerified: unknown;
+	let emailConfirmed = false;
 	try {
-		// getClaims() verifies the new session's token; never trust getSession() on the server.
-		const { data, error } = await client.auth.getClaims();
+		// getUser() asks Supabase Auth for the new session's user; never trust getSession() on
+		// the server. Its email_confirmed_at is set by Supabase itself, unlike user_metadata,
+		// which the user can edit.
+		const { data, error } = await client.auth.getUser();
 		if (error) throw error;
-		userId = data?.claims?.sub;
-		email = typeof data?.claims?.email === 'string' ? data.claims.email : undefined;
-		const meta = data?.claims?.user_metadata as Record<string, unknown> | undefined;
-		emailVerified = meta?.email_verified;
+		userId = data.user?.id;
+		email = data.user?.email || undefined;
+		emailConfirmed = Boolean(data.user?.email_confirmed_at);
 	} catch (err) {
 		console.error('Could not read the new session', err);
 		await signOutQuietly(event);
@@ -174,28 +188,28 @@ export async function completeSignIn(
 		await signOutQuietly(event);
 		return loginUrl('auth_failed', next);
 	}
-	if (!email || emailVerified === false) {
+	if (!email || !emailConfirmed) {
 		await signOutQuietly(event);
 		return loginUrl('unverified', next);
 	}
 
-	let editor: Awaited<ReturnType<typeof findEditor>>;
+	let account: Awaited<ReturnType<typeof findAccount>>;
 	try {
-		editor = await findEditor(email, userId);
+		account = await findAccount(email);
 	} catch (err) {
-		console.error('Could not look up the editor during sign in', err);
+		console.error('Could not look up the account during sign in', err);
 		await signOutQuietly(event);
 		return loginUrl('unavailable', next);
 	}
 
-	if (!editor) {
+	if (!account) {
 		await signOutQuietly(event);
 		await removeUninvitedUser(email, userId);
 		return loginUrl('not_invited');
 	}
 
 	try {
-		await markSignedIn(editor.id, userId);
+		await markSignedIn(account, userId);
 	} catch (err) {
 		// Not worth refusing the sign in over.
 		console.error('Could not record the sign in', err);

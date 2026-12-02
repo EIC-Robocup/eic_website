@@ -1,5 +1,5 @@
 import { isHttpError } from '@sveltejs/kit';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { renderPost } from '#lib/server/markdown.ts';
 import type { RequestHandler } from './$types';
 
@@ -19,7 +19,7 @@ function problem(status: number, message: string): Response {
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
-		requireEditor(locals);
+		requirePermission(locals, 'posts.edit');
 	} catch (err) {
 		if (isHttpError(err)) return problem(err.status, err.body.message);
 		throw err;

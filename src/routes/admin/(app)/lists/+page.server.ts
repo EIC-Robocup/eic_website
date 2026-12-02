@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { readJson } from '#lib/components/admin/form-data.ts';
 import { describeDiff, type ListKey } from '#lib/components/admin/lists/rows.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { getPageSections } from '#lib/server/content.ts';
 import { LIST_META, loadLists, saveList } from './lists.server.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -24,14 +24,14 @@ async function sectionsShown(): Promise<Record<ListKey, boolean | null>> {
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'lists.edit');
 	const [lists, shown] = await Promise.all([loadLists(), sectionsShown()]);
 	return { lists, shown };
 };
 
 /** Save one list: the form submits the whole list as JSON in `rows`. */
 async function saveAction(list: ListKey, { request, locals }: { request: Request; locals: App.Locals }) {
-	const editor = requireEditor(locals);
+	const editor = requirePermission(locals, 'lists.edit');
 	const form = await request.formData();
 	const raw = form.get('rows');
 	if (typeof raw === 'string' && raw.length > 500_000) {

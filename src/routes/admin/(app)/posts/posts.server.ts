@@ -14,12 +14,11 @@ import {
 	slugify
 } from '#lib/components/admin/posts/post-fields.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import type { SessionEditor } from '#lib/server/auth.ts';
+import { accountNameFor, findAccountName, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import {
 	POST_CATEGORIES,
 	POST_STATUSES,
-	editors,
 	posts,
 	projects,
 	teams,
@@ -59,7 +58,7 @@ export type EditorOptions = {
 	featured: { id: string; title: string } | null;
 };
 
-export function blankPost(editor: SessionEditor): EditorPost {
+export function blankPost(editor: SessionAccount): EditorPost {
 	return {
 		id: null,
 		slug: '',
@@ -84,9 +83,8 @@ export function blankPost(editor: SessionEditor): EditorPost {
 export async function loadEditorPost(id: string): Promise<EditorPost | null> {
 	if (!isUuid(id)) return null;
 	const [row] = await db
-		.select({ post: posts, editorName: editors.name })
+		.select({ post: posts, editorName: accountNameFor(posts.updatedBy) })
 		.from(posts)
-		.leftJoin(editors, eq(editors.email, posts.updatedBy))
 		.where(eq(posts.id, id))
 		.limit(1);
 	if (!row) return null;
@@ -320,7 +318,7 @@ const secondBefore = (d: Date) => new Date(d.getTime() - 1000);
  * un-features the other (without touching its updated time). Logs the activity.
  */
 export async function savePost(
-	editor: SessionEditor,
+	editor: SessionAccount,
 	id: string | null,
 	read: Extract<ReadResult, { ok: true }>
 ): Promise<SaveResult> {
@@ -348,8 +346,7 @@ export async function savePost(
 			row.updatedBy &&
 			row.updatedBy !== editor.email
 		) {
-			const [who] = await db.select({ name: editors.name }).from(editors).where(eq(editors.email, row.updatedBy)).limit(1);
-			const by = who?.name || row.updatedBy;
+			const by = (await findAccountName(row.updatedBy)) || row.updatedBy;
 			return {
 				ok: false,
 				failure: fail(409, {
@@ -429,7 +426,7 @@ export async function savePost(
 }
 
 /** Delete a post and log it. Returns its title, or null when it was already gone. */
-export async function deletePost(editor: SessionEditor, id: string): Promise<string | null> {
+export async function deletePost(editor: SessionAccount, id: string): Promise<string | null> {
 	if (!isUuid(id)) return null;
 	const [row] = await db.delete(posts).where(eq(posts.id, id)).returning({ id: posts.id, title: posts.title });
 	if (!row) return null;

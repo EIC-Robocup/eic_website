@@ -17,11 +17,11 @@ import {
 	type SectionDraft
 } from '#lib/components/admin/sections/values.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { accountNameFor, requirePermission } from '#lib/server/auth.ts';
 import { getPageSections } from '#lib/server/content.ts';
 import { getSiteCounts } from '#lib/server/queries/site.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors, siteSections } from '#lib/server/db/schema.ts';
+import { siteSections } from '#lib/server/db/schema.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function pageKeyOr404(value: string): PageKey {
@@ -35,7 +35,7 @@ const sectionDefs = (page: PageKey) => pages[page].sections as Record<string, Se
 const activityLabel = (page: PageKey, def: SectionDef) => `${pages[page].title} · ${def.title}`;
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'pages.edit');
 	const page = pageKeyOr404(params.page);
 
 	const [resolved, rows, siteCounts] = await Promise.all([
@@ -45,10 +45,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				key: siteSections.key,
 				updatedAt: siteSections.updatedAt,
 				updatedBy: siteSections.updatedBy,
-				editorName: editors.name
+				editorName: accountNameFor(siteSections.updatedBy)
 			})
 			.from(siteSections)
-			.leftJoin(editors, eq(editors.email, siteSections.updatedBy))
 			.where(eq(siteSections.page, page)),
 		// For the live preview of the home page numbers. null: the preview says it can't read them.
 		page === 'home'
@@ -92,7 +91,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions = {
 	/** Save every changed section of the page (one hidden JSON field per section). */
 	publish: async ({ locals, params, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'pages.edit');
 		const page = pageKeyOr404(params.page);
 		const form = await request.formData();
 		const defs = sectionDefs(page);
@@ -182,7 +181,7 @@ export const actions = {
 
 	/** Delete a section's saved row so the page shows the default copy again. */
 	reset: async ({ locals, params, request }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'pages.edit');
 		const page = pageKeyOr404(params.page);
 		const form = await request.formData();
 		const key = readText(form, 'id', { max: 100 });

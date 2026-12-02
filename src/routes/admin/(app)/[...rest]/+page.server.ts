@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requireAccount } from '#lib/server/auth.ts';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -8,6 +8,6 @@ import type { PageServerLoad } from './$types';
  * first by the layout.
  */
 export const load: PageServerLoad = ({ locals }) => {
-	requireEditor(locals);
+	requireAccount(locals);
 	error(404, 'There is no admin page at this address.');
 };

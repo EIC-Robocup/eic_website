@@ -13,7 +13,7 @@ about 30 minutes. Do the [Vercel guide](./setup-vercel.md) after this one. Step 
 
 ## How the pieces fit
 
-- `src/lib/server/db/schema.ts` (Drizzle) is the source of truth for the database.
+- `src/lib/server/db/schema/` (Drizzle, one file per area) is the source of truth for the database.
 - `pnpm db:generate` turns schema changes into SQL files in `supabase/migrations/`.
 - When those files are merged into `main`, the **Supabase GitHub integration** applies them to
   the production database. Nobody runs SQL by hand.
@@ -155,9 +155,10 @@ admin panel.
 
 ## 5. Set up sign in
 
-The admin panel accepts GitHub, Google and a passwordless email link. Only invited people get in:
-the site checks every sign in against its own `editors` table, and anyone not on it is signed
-out (and their Supabase user is deleted).
+The admin panel accepts GitHub, Google and a passwordless email link. Only people with a role
+get in: the site looks every sign in up on the People page (a person's email and their role:
+Member, Editor or Owner) and in `ADMIN_EMAILS`. Anyone else is signed out, and their Supabase
+user is deleted unless a person has that email.
 
 ### 5.1 URL configuration
 
@@ -178,24 +179,18 @@ Otherwise Supabase sends them to the Site URL.
 ### 5.2 Email templates
 
 Authentication → **Emails** → **Templates**. Replace the body of both **Magic link** and
-**Confirm signup** (a person's first sign in uses "Confirm signup") with:
+**Confirm signup** (a person's first sign in uses "Confirm signup") with the whole of
+`supabase/templates/magic_link.html` (`confirmation.html` is the same). Subject for both:
+`Your EIC Chula sign in link`.
 
-```html
-<h2>Sign in to EIC Chula</h2>
-<p>Use this link to sign in to the EIC Chula content editor:</p>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Continue to sign in</a></p>
-<p>Or enter this code on the sign in page: <strong>{{ .Token }}</strong></p>
-<p>The link and code work once and expire in one hour. If you did not ask to sign in, ignore this email.</p>
-```
-
-Subject for both: `Your EIC Chula sign in link`. (The same template is in
-`supabase/templates/magic_link.html` and `confirmation.html`.)
+The link in it must stay `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`, and the
+logo is `{{ .SiteURL }}/apple-touch-icon.png`, so the Site URL (5.1) must be the live site.
 
 Why: the link goes to the site's `/auth/confirm` page, which asks for one click before signing
 in. Email scanners such as Microsoft 365 Safe Links open links in emails automatically, and
 would otherwise use up a one-time link before you click it. The 6-digit code is a fallback.
 
-### 5.3 Email delivery (do this before inviting anyone)
+### 5.3 Email delivery (do this before anyone else signs in)
 
 Supabase's built-in email sender only delivers to members of your Supabase organization and
 sends very few emails an hour. For real use, connect your own SMTP provider:
@@ -214,12 +209,14 @@ The site limits sign in emails itself as well, so nobody can use up the email qu
 the editors out. The limits hold across all of Vercel's servers (they are counted in the
 `rate_limits` table):
 
-- Email links: 5 requests per network every 10 minutes, one per email address a minute and 3
-  an hour, and at most 20 emails an hour for the whole site. Everyone on one network (for
-  example campus Wi-Fi) shares the first limit. Supabase itself sends one email per address a
-  minute, so the site's own one a minute limit refuses a quick repeat before it reaches
-  Supabase.
-- 6-digit codes: 10 tries per network and 5 per email address every 10 minutes.
+- Email links: 20 requests per network every 10 minutes, one per email address a minute and 3
+  an hour, and at most 25 emails an hour for the whole site. Members may use 15 of those 25,
+  so owners and editors always have 10 left; past that, a member's request gets the usual
+  answer but no email. Everyone on one network (for example campus Wi-Fi) shares the first
+  limit, which is why it allows a room full of members signing in for the first time.
+  Supabase itself sends one email per address a minute, so the site's own one a minute limit
+  refuses a quick repeat before it reaches Supabase.
+- 6-digit codes: 30 tries per network and 5 per email address every 10 minutes.
 - If Supabase refuses an email for its project limit ("emails per hour", step 3), the site stops
   sending email links for the rest of that hour. Any other refusal from Supabase is logged and
   affects only that one email.
@@ -228,12 +225,14 @@ the editors out. The limits hold across all of Vercel's servers (they are counte
   within a minute says "A sign in email was asked for this address less than a minute ago."
   Over a code limit it says "Too many tries. Wait a few minutes, then try again." GitHub and
   Google sign in have no such limit.
-- The email form answers every address the same way, invited or not: the same message, the
-  same cookies and headers, and always about 1.5 seconds, even when Supabase refuses the
-  email. So the form doesn't reveal who is invited.
+- The email form answers every address the same way, with access or not: the same message,
+  the same cookies and headers, and always about 1.5 seconds, even when Supabase refuses the
+  email. So the form doesn't reveal who can sign in.
 
-Raising Supabase's "emails per hour" doesn't raise the site's 20. That number is
+Raising Supabase's "emails per hour" doesn't raise the site's 25. That number is
 `EMAIL_LIMITS` in `src/routes/admin/login/+page.server.ts`; keep it below Supabase's limit.
+Before many members sign in for the first time (a club meeting, say), point them to **Continue
+with Google** or **GitHub**, which use no email at all, or raise both limits together.
 
 ### 5.4 GitHub sign in
 
@@ -248,18 +247,21 @@ Raising Supabase's "emails per hour" doesn't raise the site's 20. That number is
    - Register, then copy the **Client ID** and **Generate a new client secret**.
 3. Back in Supabase, switch **GitHub** on, paste the Client ID and Client Secret, and **Save**.
 
-The person's GitHub account needs a verified email address that matches their invite.
+The person's GitHub account needs a verified email address that matches the email on their People entry.
 
 ### 5.5 Google sign in
 
 1. In the [Google Cloud console](https://console.cloud.google.com), create a project (e.g.
    `eic-website`).
 2. **Google Auth Platform** → get started:
-   - Audience: **External**. While the app is in "Testing", add the editors' Google accounts as
-     test users, or click **Publish app** to allow any Google account (the site still checks
-     the invite list).
+   - Audience: **External**. While the app is in "Testing", only the Google accounts added as
+     test users can sign in, so with members signing in too, click **Publish app** to allow any
+     Google account (the site still checks who has access).
    - Data access: make sure `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`
      are listed.
+   - Branding (needed to publish): home page `https://eicchula.club`, privacy policy
+     `https://eicchula.club/privacy`, terms of service `https://eicchula.club/terms`, authorized
+     domain `eicchula.club`. Both pages are linked from the site footer.
 3. **Clients** → **Create client** → **Web application**:
    - Authorized JavaScript origins: `https://eicchula.club` (and your Vercel address).
    - Authorized redirect URIs: the Supabase callback URL
@@ -271,16 +273,30 @@ The person's GitHub account needs a verified email address that matches their in
 ### 5.6 Sign ups
 
 Leave **Allow new users to sign up** on (Authentication → Sign In / Providers). The site already
-decides who gets in: email links are only sent to invited addresses, and anyone else who signs
-in with GitHub or Google is signed out and removed straight away. Turning sign ups off would
-block invited editors on their very first sign in.
+decides who gets in: email links are only sent to addresses with access, and anyone else who
+signs in with GitHub or Google is signed out and removed straight away. Turning sign ups off
+would block members and editors on their very first sign in.
+
+Keep **Confirm email** on (Authentication → Sign In / Providers → Email). The site links a sign
+in to a person by email, so it only trusts addresses Supabase has confirmed.
 
 ## 6. The first admin
 
-The `editors` table starts empty. Set the `ADMIN_EMAILS` variable on Vercel (see the Vercel
-guide) to your email, comma separated for several people. Those addresses can always sign in
-and become **owners** on their first sign in. Owners invite everyone else from **Admin →
-Settings**; once that's done you can remove `ADMIN_EMAILS`.
+Nobody has access on a fresh database. Set the `ADMIN_EMAILS` variable on Vercel (see the
+Vercel guide) to your email, comma separated for several people. Those addresses can always
+sign in, as **owners**.
+
+Everyone else gets a role on **Admin → People**: open the person, add the email they sign in
+with, and pick their role. Someone listed as a member gets **Member** (the dashboard and
+Bambuddy). Editors may give Member; only owners give **Editor** or **Owner**. What each role
+can do is listed in **Admin → Settings → Roles** (stored in the `roles` and `role_permissions`
+tables). For
+someone who shouldn't be listed on the site, add them with "Show on the People page" off.
+Once your own email is on your entry with the Owner role you can remove it from `ADMIN_EMAILS`.
+
+Editors invited before accounts moved to the People page keep their access from the old
+`editors` table, shown as "Not on People" in **Admin → Settings**, until someone adds their
+email to their People entry. That moves them for good.
 
 ## 7. Security check
 
@@ -292,7 +308,8 @@ Settings**; once that's done you can remove `ADMIN_EMAILS`.
 
 ## 8. Changing the database later
 
-1. Edit `src/lib/server/db/schema.ts`.
+1. Edit the tables in `src/lib/server/db/schema/`. A new file of tables there also needs a line
+   in `src/lib/server/db/schema.ts`, which re-exports them all.
 2. Run `pnpm db:generate`. It writes a new file in `supabase/migrations/` (and updates
    `supabase/migrations/meta/`). Commit both.
 3. Open a pull request into `main`. With Pro branching on, a preview database tests it.
@@ -324,14 +341,21 @@ Two options:
 
 Either way, set `DEV_AUTH_EMAIL=you@example.com` and `ADMIN_EMAILS=you@example.com` in `.env`
 to skip sign in during `pnpm dev` (ignored in production builds). `ADMIN_EMAILS` is what makes
-that address an editor (an owner) on a fresh database, which has no editors.
+that address an owner on a fresh database, where nobody has access yet.
+
+## 10. Bambuddy single sign on (optional)
+
+Members can sign in to the print farm (Bambuddy) with their EIC Chula account, through
+Supabase's OAuth server and the site's `/admin/oauth/authorize` page. It needs a signing key
+change, the OAuth server, a registered app and an Auth hook: follow
+[setup-bambuddy-sso.md](setup-bambuddy-sso.md).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
 | Sign in returns to the home page instead of the admin | Add the site's address to Redirect URLs (5.1). |
-| "That account is not invited to the admin panel" | Invite the email in Admin → Settings, or add it to `ADMIN_EMAILS`. The GitHub or Google account's email must match. |
+| "That email can't sign in here yet" | Add the email to the person on Admin → People and give them a role, or add it to `ADMIN_EMAILS`. The GitHub or Google account's email must match. |
 | "Too many sign in emails were asked for just now" | A sign in limit was reached (5.3). Wait up to an hour, or sign in with GitHub or Google. If it happens often, check **Logs** on Vercel for "Supabase refused the sign in email", which means Supabase's own email limit (5.3, step 3) is too low. |
 | No sign in email arrives | Set up custom SMTP (5.3). The built-in sender only mails Supabase org members. |
 | Email link says it expired right away | Check the template from 5.2 is in place (both templates). |

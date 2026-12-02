@@ -1,6 +1,6 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { SessionEditor } from '#lib/server/auth.js';
+import type { SessionAccount } from '#lib/server/auth.js';
 
 declare global {
 	namespace App {
@@ -16,8 +16,10 @@ declare global {
 			supabase: SupabaseClient | null;
 			/** The verified signed-in user, cached for the request. */
 			getUser(): Promise<AuthUser | null>;
-			/** The invited editor on /admin routes, otherwise null. */
-			editor: SessionEditor | null;
+			/** On /admin routes: whoever is signed in with a role (and its permissions), otherwise null. */
+			account: SessionAccount | null;
+			/** Set when the account lookup itself failed (database down), as opposed to no access. */
+			accountLookupFailed?: boolean;
 			/** Set by handleError when a load threw (a 404 or a 5xx), so the CDN never shares the answer. */
 			uncacheable?: boolean;
 		}

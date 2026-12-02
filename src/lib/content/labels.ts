@@ -3,7 +3,6 @@
  * Client safe: only type imports from the server schema.
  */
 import type {
-	EditorRole,
 	MessageTopic,
 	PersonKind,
 	PostCategory,
@@ -100,11 +99,6 @@ export const MESSAGE_TOPIC_LABELS = {
 export const MESSAGE_TOPIC_OPTIONS = (Object.keys(MESSAGE_TOPIC_LABELS) as MessageTopic[]).map(
 	(value) => ({ value, label: MESSAGE_TOPIC_LABELS[value] })
 );
-
-export const EDITOR_ROLE_LABELS = {
-	owner: 'Owner',
-	editor: 'Editor'
-} as const satisfies Record<EditorRole, string>;
 
 /** Look up a label, falling back to the raw value for anything unknown. */
 export function labelFor<K extends string>(labels: Record<K, string>, value: string | null | undefined): string {

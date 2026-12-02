@@ -2,31 +2,51 @@ import { fail } from '@sveltejs/kit';
 import { readJson, readText } from '#lib/components/admin/form-data.ts';
 import { describeDiff } from '#lib/components/admin/lists/rows.ts';
 import { isUuid, validatePerson, validateTeams, type TeamDraft } from '#lib/components/admin/people/person-form.ts';
+import { can, canGrant } from '#lib/permissions.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { listRoles, requirePermission } from '#lib/server/auth.ts';
 import {
-	createPerson,
 	deletePerson,
+	listLegacyRoles,
 	listPeople,
 	listTeams,
 	movePerson,
 	readPersonDraft,
+	savePerson,
 	saveTeams,
-	teamIds,
-	updatePerson
+	teamIds
 } from './people.server.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
-	const [teamRows, peopleRows] = await Promise.all([listTeams(), listPeople()]);
-	return { teams: teamRows, people: peopleRows };
+	const editor = requirePermission(locals, 'people.edit');
+	const [teamRows, peopleRows, roles, legacy] = await Promise.all([listTeams(), listPeople(), listRoles(), listLegacyRoles()]);
+	// Old editors this editor could move: only those whose role they could give.
+	const legacyRoles = Object.fromEntries(
+		Object.entries(legacy).filter(([, roleId]) => {
+			const role = roles.find((r) => r.id === roleId);
+			return role && canGrant(editor.permissions, role.permissions);
+		})
+	);
+	return {
+		teams: teamRows,
+		people: peopleRows,
+		roles: roles.map(({ id, name, description, isDefault, permissions }) => ({ id, name, description, isDefault, permissions })),
+		legacyRoles,
+		// The sheet greys out the sign in fields this editor may not change (the server checks too).
+		viewer: {
+			email: editor.email,
+			roleId: editor.role.id,
+			permissions: editor.permissions,
+			canAssign: can(editor.permissions, 'roles.assign') || can(editor.permissions, 'roles.manage')
+		}
+	};
 };
 
 export const actions = {
 	/** Add a person (no `id`) or save one. */
 	save: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'people.edit');
 		const form = await request.formData();
 		const draft = readPersonDraft(form);
 		if (draft.id && !isUuid(draft.id)) return fail(400, { message: 'Reload the page and try again.', errors: {} });
@@ -36,31 +56,29 @@ export const actions = {
 			return fail(400, { message: errors.teamId ?? 'Check the highlighted fields.', errors });
 		}
 
-		if (draft.id) {
-			const found = await updatePerson(draft.id, values);
-			if (!found) return fail(404, { message: 'This person was removed. Close the panel and reload the page.', errors: {} });
-			await logActivity(editor, { entityType: 'person', entityId: draft.id, label: values.name, action: 'updated' });
-			return { message: `${values.name} saved.`, id: draft.id };
-		}
-		const id = await createPerson(values);
-		await logActivity(editor, { entityType: 'person', entityId: id, label: values.name, action: 'created' });
-		return { message: `${values.name} added.`, id };
+		const result = await savePerson(draft.id || null, values, editor);
+		if (!result.ok) return fail(result.status, { message: result.message, errors: result.errors });
+		// Sign in changes name the new role in Recent edits, never the email.
+		const label = result.accessChanged ? `${values.name} · ${result.roleName ?? 'No access'}` : values.name;
+		await logActivity(editor, { entityType: 'person', entityId: result.id, label, action: draft.id ? 'updated' : 'created' });
+		return { message: `${values.name} ${draft.id ? 'saved' : 'added'}.`, id: result.id };
 	},
 
 	delete: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'people.edit');
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 60 });
 		if (!isUuid(id)) return fail(400, { message: 'Pick a person to remove.' });
-		const name = await deletePerson(id);
-		if (!name) return fail(404, { message: 'This person was already removed.' });
+		const result = await deletePerson(id, editor);
+		if (!result.ok) return fail(result.status, { message: result.message });
+		const { name } = result;
 		await logActivity(editor, { entityType: 'person', entityId: id, label: name, action: 'deleted' });
 		return { message: `${name} removed. They leave the site within a minute.`, deleted: id };
 	},
 
 	/** Move a person one place within their team (or the advisors, or the alumni): `target=<id>:up`. */
 	move: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'people.edit');
 		const form = await request.formData();
 		const [id, direction] = readText(form, 'target', { max: 80 }).split(':');
 		if (!isUuid(id) || (direction !== 'up' && direction !== 'down')) {
@@ -77,7 +95,7 @@ export const actions = {
 
 	/** The Manage teams dialog: the whole list as JSON in `teams` ({ id, name } in order). */
 	teams: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'people.edit');
 		const form = await request.formData();
 		const raw = readJson<unknown>(form, 'teams', null);
 		if (!Array.isArray(raw) || raw.some((row) => !row || typeof row !== 'object')) {

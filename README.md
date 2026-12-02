@@ -5,11 +5,14 @@ robotics team behind Walkie and our RoboCup@Home entries. Live at https://eicchu
 
 - **Public site**: Home, Projects, project pages, People, Blog, About (achievements, archive,
   join, contact), plus an RSS feed at `/rss.xml` and `/sitemap.xml`.
-- **Admin panel** at `/admin`: editors sign in with GitHub, Google or an email link (invited
-  accounts only) and edit everything the site shows: page sections, projects, posts, people,
-  achievements, archive photos, sponsors, papers and media. Contact form messages land in the
-  admin inbox. Posts are Markdown stored in the database, so publishing needs no redeploy.
-  Saved changes show on the public site within about a minute (see "Caching" below).
+- **Admin panel** at `/admin`: people sign in with GitHub, Google or an email link. Who may
+  sign in is set on the People page: a person's email and their role (Member, Editor or
+  Owner). Editors and owners edit everything the site shows: page sections, projects, posts,
+  people, achievements, archive photos, sponsors, papers and media. Members get a short
+  dashboard and `/admin/bambuddy`, which sends them on to the club's print farm (Bambuddy).
+  Contact form messages land in the admin inbox. Posts are Markdown stored in the database, so
+  publishing needs no redeploy. Saved changes show on the public site within about a minute
+  (see "Caching" below).
 
 ## Stack
 
@@ -45,7 +48,7 @@ For a database on your machine, pick one:
 
 To use the admin panel locally without signing in, set `DEV_AUTH_EMAIL` and `ADMIN_EMAILS` to
 the same address in `.env` (for example `you@example.com`). `ADMIN_EMAILS` makes that address
-an owner on a fresh database, which has no editors. `DEV_AUTH_EMAIL` only works in `pnpm dev`.
+an owner on a fresh database, where nobody has access yet. `DEV_AUTH_EMAIL` only works in `pnpm dev`.
 
 ## Setting up production
 
@@ -54,6 +57,8 @@ Do these in order:
 1. [Set up Supabase](docs/setup-supabase.md): project, GitHub integration, merging `feat/v1`
    into `main`, starter content, sign in providers.
 2. [Set up Vercel](docs/setup-vercel.md): import the repo, environment variables, domain.
+3. Optional: [Bambuddy single sign on](docs/setup-bambuddy-sso.md), so members sign in to the
+   print farm with their EIC Chula account.
 
 ## Scripts
 
@@ -62,9 +67,11 @@ Do these in order:
 | `pnpm dev` | Dev server on http://localhost:5173 |
 | `pnpm check` | Type check (svelte-check). Must end with 0 errors |
 | `pnpm check:watch` | Type check in watch mode |
+| `pnpm test` | Unit tests (Vitest), see "Tests" below |
+| `pnpm test:e2e` | Browser tests (Playwright) on the local database, see "Tests" below |
 | `pnpm build` / `pnpm preview` | Production build and local preview |
 | `pnpm preview:vercel` | Preview the production build the way Vercel runs it (no `require()` of ES modules). Run it after adding a server dependency |
-| `pnpm db:generate` | Write a migration for changes to `src/lib/server/db/schema.ts` |
+| `pnpm db:generate` | Write a migration for changes to the schema in `src/lib/server/db/schema/` |
 | `pnpm db:migrate` | Apply pending migrations to `DATABASE_URL` (`--dry-run` lists them) |
 | `pnpm db:seed` | Load the starter content in `supabase/seed.sql` (refuses on a seeded database; `--force` adds missing rows) |
 | `pnpm db:studio` | Drizzle Studio (set `DATABASE_URL_SESSION` to the session pooler URI with `?sslmode=require` at the end) |
@@ -73,6 +80,41 @@ Do these in order:
 
 `pnpm db:migrate` and `pnpm db:seed` use an encrypted connection for any database host but
 your own machine. An `sslmode` in the URL (for example `verify-full`) still wins.
+
+## Tests
+
+```bash
+pnpm test         # unit tests, no database or browser needed
+pnpm test:e2e     # browser tests, wipes and seeds the local database
+```
+
+Unit tests (Vitest) are in `tests/unit`. They cover the access rules, which are pure functions:
+`src/lib/permissions.ts` (who may give which role), `src/lib/server/admin-routes.ts` (which
+admin routes a role opens) and `src/lib/access-rules.ts` (who may change or remove a sign in),
+plus `src/lib/server/bambuddy-sso.ts` (which addresses Bambuddy sign in may send a browser to).
+They also check the schema: every table in `src/lib/server/db/schema/` is re-exported from
+`schema.ts` and has row level security enabled.
+
+Browser tests (Playwright) are in `tests/e2e`, one file per persona: member, legacy (an editor
+on the old editors list), editor, owner (in `ADMIN_EMAILS`), writer (a custom role with one
+permission), nobody (signed in with no role) and visitor (not signed in). They need Postgres 16
+for `scripts/local-db.sh` and Chromium, which `pnpm exec playwright install chromium` downloads
+once. A run:
+
+1. starts one `vite dev` server per persona on ports 5301 to 5307, signed in as that persona
+   through `DEV_AUTH_EMAIL` (the visitor's has none), with `ADMIN_EMAILS=owner@example.com`,
+2. resets the local database (`scripts/local-db.sh reset --seed`: migrations and starter
+   content) and adds the test accounts in `tests/e2e/setup.sql`,
+3. runs the personas one after another, each in one browser page.
+
+The tests always use the database that `scripts/local-db.sh url` prints (`EIC_PG_DIR`,
+`EIC_PG_PORT` and `PG_BIN` work as for the script), never `DATABASE_URL` from `.env`, because
+they wipe it. The ports must be free. `pnpm test:e2e --project=editor` runs one persona (the
+other servers still start), and `pnpm exec playwright show-report` opens the last report.
+
+[CI](.github/workflows/ci.yml) runs `pnpm check`, `pnpm test` and `pnpm build` for every pull
+request and push to `main`, and the browser tests in a second job, which uploads the Playwright
+report when they fail.
 
 ## Project layout
 
@@ -88,7 +130,9 @@ src/
   lib/server/           database, auth, storage, markdown, queries, rate limits
   hooks.server.ts       auth, the admin guard, cache and security headers
 static/images/          site photos and drawings (with their smaller copies)
-scripts/                migrate, seed, resize-images, local-db.sh
+scripts/                migrate, seed, resize-images, local-db.sh, register-bambuddy-client
+tests/unit/             unit tests (Vitest)
+tests/e2e/              browser tests (Playwright), one file per persona
 supabase/
   migrations/           SQL migrations generated by Drizzle (applied by the GitHub integration)
   seed.sql              starter content
@@ -103,9 +147,9 @@ Contributor notes (conventions, SvelteKit 3 differences, design rules) are in
 
 ## Changing the database
 
-Edit `src/lib/server/db/schema.ts`, run `pnpm db:generate`, commit the new migration and open a
-pull request into `main`. The Supabase GitHub integration applies it when the pull request is
-merged. Never edit a migration that is already merged; for hand-written SQL, run
+Edit the tables in `src/lib/server/db/schema/`, run `pnpm db:generate`, commit the new migration
+and open a pull request into `main`. The Supabase GitHub integration applies it when the pull
+request is merged. Never edit a migration that is already merged; for hand-written SQL, run
 `pnpm exec drizzle-kit generate --custom --name=xyz`. More in the
 [Supabase guide](docs/setup-supabase.md#8-changing-the-database-later).
 
@@ -127,7 +171,7 @@ copy would hand every visitor an old one. Nothing else is: the admin panel and s
 `private, no-store`, and Vercel's CDN doesn't keep responses without `s-maxage` (`/auth/*`,
 `/api/health`).
 
-Because of this, **no `(site)` load may read `locals.user`, `locals.editor` or cookies**: the
+Because of this, **no `(site)` load may read `locals.getUser()`, `locals.account` or cookies**: the
 CDN would hand one visitor's page to everyone.
 
 ### Rate limits
@@ -140,8 +184,8 @@ per /64.
 
 | What | Limits | Where |
 | --- | --- | --- |
-| Sign in email links | 5 per network per 10 min, 1 per address per minute and 3 per hour, 20 sent per hour for the whole site. Supabase refusing an email for its project email limit pauses email links for the rest of the hour. The form always takes about 1.5 s | `src/routes/admin/login/+page.server.ts` |
-| Sign in codes | 10 per network and 5 per address per 10 min | same file |
+| Sign in email links | 20 per network per 10 min, 1 per address per minute and 3 per hour, 25 sent per hour for the whole site, of which members may use 15. Supabase refusing an email for its project email limit pauses email links for the rest of the hour. The form always takes about 1.5 s | `src/routes/admin/login/+page.server.ts` |
+| Sign in codes | 30 per network and 5 per address per 10 min | same file |
 | Contact form | 5 per network per 10 min, 20 per email address per day, 60 for the whole site per hour (then the form points to the club's email). The form must be sent between 3 seconds and 24 hours after the page was rendered | `src/routes/(site)/about/` |
 
 Contact messages keep a hashed sender address for a day, for the limit. The daily

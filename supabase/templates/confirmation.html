@@ -1,5 +1,166 @@
-<h2>Sign in to EIC Chula</h2>
-<p>Use this link to sign in to the EIC Chula content editor:</p>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Continue to sign in</a></p>
-<p>Or enter this code on the sign in page: <strong>{{ .Token }}</strong></p>
-<p>The link and code work once and expire in one hour. If you did not ask to sign in, ignore this email.</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Sign in to EIC Chula</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: dark; supported-color-schemes: dark; }
+  body { margin: 0; padding: 0; }
+  a { color: #ff6a6e; }
+  .grid {
+    background-image:
+      linear-gradient(rgba(243,242,238,0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(243,242,238,0.055) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .ruler {
+    background-image: repeating-linear-gradient(90deg, #2e2e2e 0 1px, transparent 1px 8px);
+    background-size: 100% 6px;
+    background-repeat: no-repeat;
+    background-position: top left;
+  }
+  @media (max-width: 600px) {
+    .pad { padding-left: 24px !important; padding-right: 24px !important; }
+    .h1 { font-size: 28px !important; line-height: 32px !important; }
+    .code { font-size: 24px !important; letter-spacing: 6px !important; }
+    .tb-first { padding-left: 24px !important; }
+    .tb-last { padding-right: 24px !important; }
+    .tb-cell { padding-left: 12px !important; padding-right: 12px !important; }
+    .tb-email { font-size: 11px !important; letter-spacing: 0 !important; }
+  }
+</style>
+</head>
+<body style="margin:0; padding:0; background-color:#0b0b0b;">
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#0b0b0b;">
+    Your sign in link and code for the EIC Chula admin panel.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#0b0b0b" style="background-color:#0b0b0b;">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+
+          <!-- Logo -->
+          <tr>
+            <td style="padding:0 0 24px 0;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="padding-right:12px; vertical-align:middle;">
+                    <img src="{{ .SiteURL }}/apple-touch-icon.png" width="40" height="40" alt="EIC Chula logo" style="display:block; width:40px; height:40px; border:0; border-radius:8px; background-color:#ffffff;">
+                  </td>
+                  <td style="vertical-align:middle; font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif; font-size:20px; line-height:24px; font-weight:600; letter-spacing:-0.01em; color:#f3f2ee;">
+                    EIC <span style="color:#a3a09a;">Chula</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Card -->
+          <tr>
+            <td bgcolor="#111111" style="background-color:#111111; border:1px solid #2e2e2e; border-radius:10px; overflow:hidden;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+
+                <!-- Hero band: graph paper where the mail app supports it -->
+                <tr>
+                  <td class="grid pad" bgcolor="#111111" style="background-color:#111111; padding:40px 40px 32px 40px; border-radius:10px 10px 0 0;">
+                    <p style="margin:0 0 20px 0; font-family:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:16px; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; color:#a3a09a;">
+                      <span style="color:#ff6a6e;">EIC Chula</span>&nbsp;&nbsp;&middot;&nbsp;&nbsp;Admin panel
+                    </p>
+                    <h1 class="h1" style="margin:0; font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif; font-size:34px; line-height:38px; font-weight:600; letter-spacing:-0.02em; color:#f3f2ee;">
+                      Sign in to EIC Chula.
+                    </h1>
+                  </td>
+                </tr>
+
+                <!-- Ruler strip -->
+                <tr>
+                  <td class="ruler" height="6" style="height:6px; font-size:0; line-height:0; border-top:1px solid #2e2e2e;">&nbsp;</td>
+                </tr>
+
+                <!-- Body -->
+                <tr>
+                  <td class="pad" style="padding:28px 40px 8px 40px; font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; font-size:16px; line-height:26px; color:#a3a09a;">
+                    <p style="margin:0 0 24px 0;">Use the button below to sign in to EIC Chula.</p>
+
+                    <!-- Button -->
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td bgcolor="#d7262c" style="background-color:#d7262c; border-radius:6px;">
+                          <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email" target="_blank" style="display:inline-block; padding:12px 24px; font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; font-size:16px; line-height:20px; font-weight:500; color:#ffffff; text-decoration:none; border-radius:6px;">Continue to sign in</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Code -->
+                <tr>
+                  <td class="pad" style="padding:28px 40px 0 40px;">
+                    <p style="margin:0 0 10px 0; font-family:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; line-height:16px; font-weight:500; letter-spacing:0.08em; text-transform:uppercase; color:#a3a09a;">
+                      Or enter this code
+                    </p>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td class="code" bgcolor="#1a1a1a" style="background-color:#1a1a1a; border:1px solid #2e2e2e; border-radius:6px; padding:14px 20px; font-family:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,monospace; font-size:28px; line-height:32px; font-weight:500; letter-spacing:8px; color:#f3f2ee;">{{ .Token }}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Note -->
+                <tr>
+                  <td class="pad" style="padding:24px 40px 32px 40px; font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; font-size:14px; line-height:22px; color:#a3a09a;">
+                    <p style="margin:0 0 12px 0;">The link and code work once and expire in one hour. If you did not ask to sign in, you can ignore this email.</p>
+                    <p style="margin:0; font-size:13px; line-height:20px;">Button not working? Paste this link into your browser:<br>
+                      <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email" target="_blank" style="font-family:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; color:#ff6a6e; word-break:break-all;">{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=email</a>
+                    </p>
+                  </td>
+                </tr>
+
+                <!-- Title block -->
+                <tr>
+                  <td style="border-top:1px solid #2e2e2e;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-family:'JetBrains Mono',SFMono-Regular,Menlo,Consolas,monospace; text-transform:uppercase;">
+                      <tr>
+                        <td class="tb-first" style="padding:12px 16px 12px 40px; border-right:1px solid #2e2e2e; vertical-align:top; white-space:nowrap;">
+                          <div style="font-size:10px; line-height:14px; letter-spacing:0.08em; color:#a3a09a;">Created by</div>
+                          <div style="font-size:12px; line-height:16px; letter-spacing:0.08em; color:#f3f2ee;">EIC Chula</div>
+                        </td>
+                        <td class="tb-cell" style="padding:12px 16px; border-right:1px solid #2e2e2e; vertical-align:top; white-space:nowrap;">
+                          <div style="font-size:10px; line-height:14px; letter-spacing:0.08em; color:#a3a09a;">Dwg</div>
+                          <div style="font-size:12px; line-height:16px; letter-spacing:0.08em; color:#f3f2ee;">Sign in</div>
+                        </td>
+                        <td class="tb-cell tb-last" style="padding:12px 40px 12px 16px; vertical-align:top; width:100%;">
+                          <div style="font-size:10px; line-height:14px; letter-spacing:0.08em; color:#a3a09a;">Sent to</div>
+                          <div class="tb-email" style="font-size:12px; line-height:16px; letter-spacing:0.02em; color:#f3f2ee; text-transform:none; overflow-wrap:anywhere; word-break:break-word;">{{ .Email }}</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:24px 4px 0 4px; font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif; font-size:13px; line-height:20px; color:#a3a09a;">
+              Engineering Innovator Club, Chulalongkorn University.<br>
+              <a href="{{ .SiteURL }}" target="_blank" style="color:#a3a09a; text-decoration:underline;">{{ .SiteURL }}</a>
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -1,7 +1,7 @@
 <!--
 	A delete button that asks first. Opens an alert dialog; confirming POSTs a small form
 	with a hidden `id` to `action`, with toasts and a pending spinner. The action should
-	call requireEditor, delete, logActivity, then `return { message: 'Post deleted.' }`
+	call requirePermission, delete, logActivity, then `return { message: 'Post deleted.' }`
 	(the dialog closes) or `redirect(303, '/admin/posts')` (the page moves on).
 
 	<ConfirmDelete action="?/delete" id={post.id} title="Delete this post?"

@@ -397,13 +397,14 @@ export async function prepareImage(file: File, { maxEdge = 2400 }: { maxEdge?: n
 /* ------------------------------------------------------------------------------------------ */
 
 function messageFrom(status: number, text: string): string {
+	// The admin hook answers 401 with a bare "Sign in to continue."; say what happened instead.
+	if (status === 401) return 'Your session has ended. Sign in again, then retry the upload.';
 	try {
 		const body = JSON.parse(text) as { message?: unknown };
 		if (typeof body.message === 'string' && body.message) return body.message;
 	} catch {
-		// Not JSON: the admin hook answers 401 in plain text, proxies answer in HTML.
+		// Not JSON: proxies answer in HTML or plain text.
 	}
-	if (status === 401) return 'Your session has ended. Sign in again, then retry the upload.';
 	if (status === 403) return 'You are not allowed to upload files.';
 	if (status === 413) return 'That file is too big to upload.';
 	if (status === 0) return 'The upload did not reach the server. Check your connection.';

@@ -47,7 +47,17 @@ export const variables = defineEnvVars({
 	},
 	ADMIN_EMAILS: {
 		description:
-			'Comma separated emails that may always sign in to the admin panel and become owners on first sign in.',
+			'Comma separated emails that may always sign in to the admin panel, as owners, whatever the People page says.',
+		schema: optional
+	},
+	BAMBUDDY_URL: {
+		description:
+			'Optional. Where /admin/bambuddy sends signed-in members: the address of the print farm (Bambuddy). Defaults to https://bambu-farm.eicchula.club.',
+		schema: optional
+	},
+	BAMBUDDY_OAUTH_CLIENT_ID: {
+		description:
+			'Optional. The client id of Bambuddy in Supabase Authentication > OAuth Apps. Members can sign in to Bambuddy with EIC Chula (single sign on) only when it is set. See docs/setup-bambuddy-sso.md.',
 		schema: optional
 	},
 	CRON_SECRET: {

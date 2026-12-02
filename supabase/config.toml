@@ -76,7 +76,7 @@ additional_redirect_urls = [
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
-# The app only lets invited editors in (the editors table), whatever this says.
+# The app only lets in people with access (People page email + access, or ADMIN_EMAILS), whatever this says.
 enable_signup = true
 enable_anonymous_sign_ins = false
 enable_manual_linking = false

@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
 	import StarIcon from '@lucide/svelte/icons/star';
@@ -14,6 +15,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { PERSON_KIND_LABELS, displayRole } from '#lib/content/labels.ts';
+	import { PERMISSIONS } from '#lib/permissions.ts';
 	import AdminButton from '#lib/components/admin/AdminButton.svelte';
 	import EmptyState from '#lib/components/admin/EmptyState.svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
@@ -34,6 +36,11 @@
 	const teamById = $derived(new Map<string, Team>(data.teams.map((t) => [t.id, t])));
 	const teamOf = (p: Person) => (p.teamId ? (teamById.get(p.teamId) ?? null) : null);
 	const roleOf = (p: Person) => (p.kind === 'advisor' && !p.role?.trim() ? 'Advisor' : displayRole(p.role, teamOf(p)?.name));
+	/** The role they sign in with, or null. ADMIN_EMAILS addresses hold every permission. */
+	const roleNames = $derived(new Map(data.roles.map((r) => [r.id, r.name])));
+	const ownerName = $derived(data.roles.find((r) => r.permissions.length === PERMISSIONS.length)?.name ?? 'Owner');
+	const accessOf = (p: Person) =>
+		p.alwaysOwner ? ownerName : p.roleId ? (roleNames.get(p.roleId) ?? p.roleId) : null;
 
 	/* Groups: the filter pills, and the order of the "Everyone" list (as on the People page). */
 	type Group = { value: string; label: string; match: (p: Person) => boolean; reorderable: boolean };
@@ -56,6 +63,7 @@
 		];
 	});
 	const hiddenGroup: Group = { value: 'hidden', label: 'Hidden', match: (p) => !p.visible, reorderable: false };
+	const signInGroup: Group = { value: 'sign-in', label: 'Can sign in', match: (p) => p.roleId !== null || p.alwaysOwner, reorderable: false };
 	const everyone: Group = { value: 'all', label: 'Everyone', match: () => true, reorderable: false };
 
 	/** Everyone in group order, then sort order and name within each group. */
@@ -68,20 +76,25 @@
 	});
 
 	const counts = $derived(
-		Object.fromEntries([everyone, hiddenGroup, ...groups].map((g) => [g.value, data.people.filter(g.match).length]))
+		Object.fromEntries([everyone, hiddenGroup, signInGroup, ...groups].map((g) => [g.value, data.people.filter(g.match).length]))
 	);
 	const pills = $derived(
-		[everyone, ...groups.filter((g) => g.value !== 'no-team' || counts['no-team'] > 0), hiddenGroup].map((g) => ({
+		[everyone, ...groups.filter((g) => g.value !== 'no-team' || counts['no-team'] > 0), hiddenGroup, signInGroup].map((g) => ({
 			value: g.value,
 			label: g.label
 		}))
 	);
 
-	/* Filter and search, kept in the URL (?group=ai&q=tan) for reloads and Back. */
+	/* Filter and search, kept in the URL (?group=ai&q=tan) for reloads and Back. ?role=<id> (the
+	   links on Settings > Roles) narrows the list to one sign in role. */
 	let group = $state(untrack(() => page.url.searchParams.get('group') ?? 'all'));
 	let query = $state(untrack(() => page.url.searchParams.get('q') ?? ''));
+	let roleFilter = $state(untrack(() => page.url.searchParams.get('role') ?? ''));
+	const roleFilterName = $derived(roleFilter ? (roleNames.get(roleFilter) ?? roleFilter) : '');
+	const ownerRoleId = $derived(data.roles.find((r) => r.permissions.length === PERMISSIONS.length)?.id);
+	const hasRole = (p: Person, roleId: string) => p.roleId === roleId || (p.alwaysOwner && roleId === ownerRoleId);
 	const current = $derived(
-		[everyone, hiddenGroup, ...groups].find((g) => g.value === group) ?? everyone
+		[everyone, hiddenGroup, signInGroup, ...groups].find((g) => g.value === group) ?? everyone
 	);
 
 	let syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -94,6 +107,8 @@
 			else url.searchParams.delete('q');
 			if (current.value !== 'all') url.searchParams.set('group', current.value);
 			else url.searchParams.delete('group');
+			if (roleFilter) url.searchParams.set('role', roleFilter);
+			else url.searchParams.delete('role');
 			url.searchParams.delete('add');
 			url.searchParams.delete('person');
 			if (url.search !== page.url.search) void goto(url, { replace: true, reset: false });
@@ -110,6 +125,7 @@
 	function clearFilters() {
 		query = '';
 		group = 'all';
+		roleFilter = '';
 		syncUrl();
 	}
 
@@ -118,14 +134,17 @@
 		ordered.filter(
 			(p) =>
 				current.match(p) &&
+				(!roleFilter || hasRole(p, roleFilter)) &&
 				(!needle ||
-					[p.name, p.role ?? '', teamOf(p)?.name ?? '', roleOf(p)].some((text) => text.toLowerCase().includes(needle)))
+					[p.name, p.role ?? '', teamOf(p)?.name ?? '', roleOf(p), p.email ?? ''].some((text) =>
+						text.toLowerCase().includes(needle)
+					))
 		)
 	);
-	const canReorder = $derived(current.reorderable && !needle);
+	const canReorder = $derived(current.reorderable && !needle && !roleFilter);
 	const orderHint = $derived(
-		needle
-			? 'Clear the search to change the order.'
+		needle || roleFilter
+			? 'Clear the search and role filter to change the order.'
 			: current.reorderable
 				? `The arrows set the order on the People page.`
 				: 'Pick a team, Advisors or Alumni to change the order.'
@@ -134,6 +153,8 @@
 	/* The edit sheet. The draft is a fresh object each time it opens. */
 	let sheetOpen = $state(false);
 	let draft = $state<PersonDraft>(emptyPerson());
+	/** The open person's sign in as saved, so the sheet knows what this editor may change. */
+	let saved = $state({ email: '', roleId: '', alwaysOwner: false });
 	let focusAfterClose: string | null = null;
 
 	function toDraft(p: Person): PersonDraft {
@@ -148,12 +169,15 @@
 			cohort: p.cohort == null ? '' : String(p.cohort),
 			profileUrl: p.profileUrl ?? '',
 			photoUrl: p.photoUrl ?? '',
-			visible: p.visible
+			visible: p.visible,
+			email: p.email ?? '',
+			roleId: p.roleId ?? ''
 		};
 	}
 
 	function openPerson(p: Person) {
 		draft = toDraft(p);
+		saved = { email: p.email ?? '', roleId: p.roleId ?? '', alwaysOwner: p.alwaysOwner };
 		focusAfterClose = `[data-person-button="${p.id}"]`;
 		sheetOpen = true;
 	}
@@ -164,6 +188,7 @@
 		if (current.value === 'advisors') next.kind = 'advisor';
 		if (current.value === 'alumni') next.kind = 'alumni';
 		draft = next;
+		saved = { email: '', roleId: '', alwaysOwner: false };
 		focusAfterClose = '[data-add-person]';
 		sheetOpen = true;
 	}
@@ -243,11 +268,25 @@
 				type="search"
 				bind:value={query}
 				oninput={() => syncUrl(300)}
-				placeholder="Search by name, role or team"
+				placeholder="Search by name, role, team or email"
 				aria-label="Search people"
 				class="h-full"
 			/>
 		</InputGroup.Root>
+		{#if roleFilter}
+			<div class="flex flex-wrap items-center gap-2 text-[13px] text-ink-muted">
+				<span>Showing people with the <span class="text-ink">{roleFilterName}</span> role.</span>
+				<AdminButton
+					variant="ghost"
+					onclick={() => {
+						roleFilter = '';
+						syncUrl();
+					}}
+				>
+					Show everyone
+				</AdminButton>
+			</div>
+		{/if}
 	</div>
 
 	{#if rows.length}
@@ -293,6 +332,7 @@
 											<span class={person.isLead ? 'text-brand-text' : 'text-ink-muted'}>{role}</span>
 											{#if team && !role.startsWith(team.name)}<span class="text-ink-muted md:hidden"> · {team.name}</span>{/if}
 											{#if !person.visible}<span class="text-ink-muted sm:hidden"> · Hidden</span>{/if}
+											{#if accessOf(person)}<span class="text-ink-muted sm:hidden"> · {accessOf(person)} access</span>{/if}
 										</span>
 									</span>
 								</button>
@@ -304,7 +344,16 @@
 								{person.kind === 'advisor' ? 'Advisors' : (team?.name ?? 'No team')}
 							</Table.Cell>
 							<Table.Cell class="hidden px-2 py-2 sm:table-cell">
-								<Badge variant="tag-sunken" size="tag-sm" class="text-ink-muted">{PERSON_KIND_LABELS[person.kind]}</Badge>
+								<span class="flex flex-wrap items-center gap-1">
+									<Badge variant="tag-sunken" size="tag-sm" class="text-ink-muted">{PERSON_KIND_LABELS[person.kind]}</Badge>
+									{#if accessOf(person)}
+										<Badge variant="tag-sunken" size="tag-sm" class="gap-1 text-ink">
+											<KeyRoundIcon class="size-3" aria-hidden="true" />
+											<span class="sr-only">Can sign in as</span>
+											{accessOf(person)}
+										</Badge>
+									{/if}
+								</span>
 							</Table.Cell>
 							<Table.Cell class="hidden px-2 py-2 sm:table-cell">
 								<StatusBadge status={person.visible ? 'visible' : 'hidden'} />
@@ -361,17 +410,21 @@
 			icon={UsersIcon}
 			title={current.value === 'hidden'
 				? 'Nobody is hidden'
-				: current.value === 'alumni'
+				: current.value === 'sign-in'
+					? 'Nobody can sign in yet'
+					: current.value === 'alumni'
 					? 'No alumni yet'
 					: `Nobody in ${current.label} yet`}
 			description={current.value === 'hidden'
 				? 'Everyone is shown on the People page. Turn off Show on the People page to hide someone.'
-				: current.value === 'alumni'
+				: current.value === 'sign-in'
+					? 'Add someone’s email in their panel and pick their role to let them sign in.'
+					: current.value === 'alumni'
 					? 'Set a former member to Alumni to keep them listed after they leave.'
 					: 'Add someone, or pick another group.'}
 		>
 			{#snippet actions()}
-				{#if current.value !== 'hidden'}<AdminButton onclick={openNew}>Add person</AdminButton>{/if}
+				{#if current.value !== 'hidden' && current.value !== 'sign-in'}<AdminButton onclick={openNew}>Add person</AdminButton>{/if}
 			{/snippet}
 		</EmptyState>
 	{/if}
@@ -387,6 +440,10 @@
 	bind:open={sheetOpen}
 	bind:draft
 	teams={data.teams}
+	viewer={data.viewer}
+	roles={data.roles}
+	legacyRoles={data.legacyRoles}
+	{saved}
 	onsaved={(id) => (focusAfterClose = `[data-person-button="${id}"]`)}
 	ondeleted={() => (focusAfterClose = '[data-add-person]')}
 	onclosefocus={returnFocus}

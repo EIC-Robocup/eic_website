@@ -63,6 +63,9 @@ export default defineConfig(({ mode }) => {
 	};
 
 	return {
+		// The browser tests run a dev server per persona side by side, each with its own copy of
+		// the prebundled dependencies (playwright.config.ts). Unset: Vite's default.
+		cacheDir: process.env.EIC_VITE_CACHE_DIR || undefined,
 		define: {
 			__MEDIA_HOST__: JSON.stringify(mediaHost)
 		},

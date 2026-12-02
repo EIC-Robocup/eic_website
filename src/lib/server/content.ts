@@ -7,7 +7,7 @@ import {
 	type SectionDef
 } from '#lib/content/sections.js';
 import { db } from './db';
-import { siteSections } from './db/schema';
+import { siteSections } from './db/schema.ts';
 
 /**
  * Load a page's sections: saved values from the database merged over the defaults.

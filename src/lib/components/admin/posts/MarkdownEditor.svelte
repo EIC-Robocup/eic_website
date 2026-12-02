@@ -648,7 +648,7 @@
 			});
 			const body = (await response.json().catch(() => null)) as { html?: string; message?: string } | null;
 			if (!response.ok || typeof body?.html !== 'string') {
-				throw new Error(body?.message ?? (response.status === 401 ? 'Your session has ended. Sign in again to see the preview.' : `The preview failed (${response.status}).`));
+				throw new Error(response.status === 401 ? 'Your session has ended. Sign in again to see the preview.' : (body?.message ?? `The preview failed (${response.status}).`));
 			}
 			previewHtml = body.html;
 			previewKey = key;

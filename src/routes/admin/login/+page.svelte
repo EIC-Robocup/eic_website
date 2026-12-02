@@ -53,7 +53,7 @@
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<AuthCard title="Sign in" description="Edit what visitors see on eicchula.club.">
+<AuthCard title="Sign in" description="For EIC Chula members and the editors of eicchula.club.">
 	{#if notice}
 		<div
 			role="alert"
@@ -85,7 +85,7 @@
 		<div role="status" class="flex flex-col gap-1 rounded-sm border border-line bg-surface-100 px-3.5 py-3 text-[13px] leading-5">
 			<span class="font-medium text-ink">Check your email</span>
 			<span class="text-ink-muted">
-				{result?.message ?? 'If this email is invited, a sign in link is on its way.'} Check
+				{result?.message ?? 'If this email can sign in, a sign in link is on its way.'} Check
 				<span class="text-ink">{email}</span>. The link works once and expires in one hour.
 			</span>
 		</div>
@@ -188,6 +188,6 @@
 	{/if}
 
 	{#snippet footer()}
-		Admins only. Ask the team leader to invite your account.
+		Members and editors only. Not on the list? Ask an editor to add your email to your entry on the People page.
 	{/snippet}
 </AuthCard>
