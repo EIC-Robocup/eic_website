@@ -104,6 +104,9 @@ export const STAT_SOURCES = [
 
 export type StatSource = (typeof STAT_SOURCES)[number]['value'];
 
+/** How many of the newest papers the home page's Publications section lists. */
+export const HOME_PAPERS = 5;
+
 export const pages = {
 	home: {
 		title: 'Home',
@@ -198,6 +201,16 @@ export const pages = {
 					{ key: 'heading', label: 'Heading', type: 'text' }
 				],
 				defaults: { eyebrow: 'From the lab', heading: 'Latest stories' }
+			}),
+			publications: section({
+				title: 'Publications',
+				description: `Shows the ${HOME_PAPERS} newest papers. Papers are edited under Achievements and lists.`,
+				toggleable: true,
+				fields: [
+					{ key: 'eyebrow', label: 'Section label', type: 'text' },
+					{ key: 'heading', label: 'Heading', type: 'text' }
+				],
+				defaults: { eyebrow: 'Publications', heading: 'Papers' }
 			}),
 			people: section({
 				title: 'People strip',

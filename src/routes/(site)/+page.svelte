@@ -8,6 +8,7 @@
 	import PersonCard from '#lib/components/site/PersonCard.svelte';
 	import PostCard from '#lib/components/site/PostCard.svelte';
 	import ProjectCard from '#lib/components/site/ProjectCard.svelte';
+	import PublicationList from '#lib/components/site/PublicationList.svelte';
 	import SectionHeader from '#lib/components/site/SectionHeader.svelte';
 	import SectionLabel from '#lib/components/site/SectionLabel.svelte';
 	import Seo from '#lib/components/site/Seo.svelte';
@@ -24,6 +25,7 @@
 	const stats = $derived(data.stats);
 	const featuredCopy = $derived(data.sections.featured.data);
 	const stories = $derived(data.sections.stories.data);
+	const papersCopy = $derived(data.sections.publications.data);
 	const peopleCopy = $derived(data.sections.people.data);
 	const join = $derived(data.sections.join);
 
@@ -35,6 +37,9 @@
 
 	const showFeatured = $derived(Boolean(featured) || data.older.length > 0);
 	const showStories = $derived(data.sections.stories.enabled && data.posts.length > 0);
+	const showPapers = $derived(
+		data.sections.publications.enabled && data.publications.length > 0
+	);
 	const showPeople = $derived(data.sections.people.enabled && data.people.length > 0);
 
 	// Section numbers follow the sections actually shown.
@@ -43,6 +48,7 @@
 		return {
 			featured: showFeatured ? ++n : 0,
 			stories: showStories ? ++n : 0,
+			papers: showPapers ? ++n : 0,
 			people: showPeople ? ++n : 0
 		};
 	});
@@ -277,6 +283,29 @@
 				{/each}
 			</ul>
 		</div>
+	</section>
+{/if}
+
+{#if showPapers}
+	<section
+		aria-labelledby="papers-title"
+		class="site-container flex flex-wrap gap-12 py-16 md:py-[104px]"
+	>
+		<div class="flex min-w-0 flex-[1_1_280px] flex-col items-start gap-5 sm:max-w-[360px]">
+			<SectionLabel no={no.papers} label={papersCopy.eyebrow} />
+			<h2
+				id="papers-title"
+				class="m-0 font-display text-[clamp(40px,4.4vw,56px)] leading-none font-semibold tracking-[-0.025em]"
+			>
+				{papersCopy.heading}
+			</h2>
+			<a
+				href="/projects#publications"
+				class="-my-2.5 inline-flex min-h-11 items-center text-[15px] font-medium whitespace-nowrap text-brand-text no-underline transition-colors duration-150 hover:text-ink"
+				>All papers →</a
+			>
+		</div>
+		<PublicationList papers={data.publications} class="min-w-0 flex-[999_1_560px]" />
 	</section>
 {/if}
 

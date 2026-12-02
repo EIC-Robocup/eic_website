@@ -1,3 +1,4 @@
+import { HOME_PAPERS } from '#lib/content/sections.ts';
 import { resolveStats } from '#lib/content/stats.ts';
 import { getPageSections } from '#lib/server/content.ts';
 import {
@@ -5,6 +6,7 @@ import {
 	getSiteCounts,
 	listFeaturedPeople,
 	listProjects,
+	listPublications,
 	listPublishedPosts
 } from '#lib/server/queries/site.ts';
 import { cardMeta } from './projects/project-meta.ts';
@@ -24,11 +26,12 @@ async function orEmpty<T>(what: string, query: Promise<T>, fallback: T): Promise
 }
 
 export const load: PageServerLoad = async () => {
-	const [sections, featuredRow, projects, posts, people, counts] = await Promise.all([
+	const [sections, featuredRow, projects, posts, papers, people, counts] = await Promise.all([
 		getPageSections('home'),
 		orEmpty('the featured project', getFeaturedProject(), null),
 		orEmpty('projects', listProjects(), []),
 		orEmpty('posts', listPublishedPosts({ limit: 3 }), []),
+		orEmpty('publications', listPublications({ limit: HOME_PAPERS }), []),
 		orEmpty('people', listFeaturedPeople(), []),
 		// null: the numbers strip falls back to the typed values.
 		orEmpty('the site numbers', getSiteCounts(), null)
@@ -73,6 +76,7 @@ export const load: PageServerLoad = async () => {
 		featured,
 		older,
 		posts: sections.stories.enabled ? posts : [],
+		publications: sections.publications.enabled ? papers : [],
 		people: sections.people.enabled ? people : [],
 		peopleCount: counts?.people ?? 0
 	};

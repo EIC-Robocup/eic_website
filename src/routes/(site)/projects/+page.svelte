@@ -6,11 +6,11 @@
 	import HeroEyebrow from '#lib/components/site/HeroEyebrow.svelte';
 	import Note from '#lib/components/site/Note.svelte';
 	import ProjectCard from '#lib/components/site/ProjectCard.svelte';
+	import PublicationList from '#lib/components/site/PublicationList.svelte';
 	import SecNo from '#lib/components/site/SecNo.svelte';
 	import SectionLabel from '#lib/components/site/SectionLabel.svelte';
 	import Seo from '#lib/components/site/Seo.svelte';
 	import TitleBlock from '#lib/components/site/TitleBlock.svelte';
-	import { isExternal } from '#lib/components/site/format.ts';
 	import { PROJECT_CATEGORY_FILTER_LABELS } from '#lib/content/labels.ts';
 	import { fill } from '#lib/content/sections.ts';
 	import { spell } from './project-meta.ts';
@@ -138,38 +138,7 @@
 					{papers.data.heading}
 				</h2>
 			</div>
-			<ul class="m-0 min-w-0 flex-[999_1_560px] list-none p-0">
-				{#each data.publications as paper (paper.id)}
-					<li>
-						<article
-							class="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 border-t border-line py-[22px] sm:grid-cols-[84px_minmax(0,1fr)_auto] sm:gap-x-6"
-						>
-							<span class="font-display text-2xl leading-7 font-semibold text-brand-text"
-								>{paper.year}</span
-							>
-							<div class="flex min-w-0 flex-col gap-1">
-								<h3 class="m-0 text-base leading-[25px] font-semibold">{paper.title}</h3>
-								{#if paper.authors || paper.venue}
-									<p class="m-0 text-sm leading-[22px] text-ink-muted">
-										{[paper.authors, paper.venue].filter(Boolean).join('. ')}
-									</p>
-								{/if}
-							</div>
-							{#if paper.url}
-								<a
-									href={paper.url}
-									target={isExternal(paper.url) ? '_blank' : undefined}
-									rel={isExternal(paper.url) ? 'noopener noreferrer' : undefined}
-									class="col-start-2 inline-flex min-h-11 items-center self-center justify-self-start font-mono text-[13px] tracking-[0.06em] whitespace-nowrap text-brand-text no-underline transition-colors duration-150 hover:text-ink sm:col-start-auto sm:min-h-0 sm:self-baseline"
-									>PDF<span aria-hidden="true"> ↗</span><span class="sr-only"
-										>, {paper.title}{isExternal(paper.url) ? ' (opens in a new tab)' : ''}</span
-									></a
-								>
-							{/if}
-						</article>
-					</li>
-				{/each}
-			</ul>
+			<PublicationList papers={data.publications} class="min-w-0 flex-[999_1_560px]" />
 		</div>
 	</section>
 {/if}

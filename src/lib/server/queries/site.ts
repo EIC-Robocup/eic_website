@@ -147,12 +147,34 @@ export async function getProjectBySlug(slug: string): Promise<ProjectDetail | nu
 	return { ...row, ...projectHref(row), relatedPosts: linked };
 }
 
-/** Papers for the Projects page, newest first. */
-export async function listPublications(): Promise<Publication[]> {
-	return db
+export type PublicationItem = {
+	id: string;
+	year: number;
+	title: string;
+	venue: string | null;
+	authors: string | null;
+	url: string | null;
+};
+
+/** Papers for the Projects and home pages, newest first. */
+export async function listPublications(
+	opts: { limit?: number } = {}
+): Promise<PublicationItem[]> {
+	let query = db
 		.select()
 		.from(publications)
-		.orderBy(desc(publications.year), asc(publications.sortOrder), asc(publications.title));
+		.orderBy(desc(publications.year), asc(publications.sortOrder), asc(publications.title))
+		.$dynamic();
+	if (opts.limit !== undefined) query = query.limit(opts.limit);
+	const rows: Publication[] = await query;
+	return rows.map((r) => ({
+		id: r.id,
+		year: r.year,
+		title: r.title,
+		venue: r.venue?.trim() || null,
+		authors: r.authors?.trim() || null,
+		url: r.url?.trim() || null
+	}));
 }
 
 /* ------------------------------------------------------------------------- */

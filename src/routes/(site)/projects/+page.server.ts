@@ -23,13 +23,6 @@ export const load: PageServerLoad = async () => {
 			linkUrl: p.linkUrl,
 			meta: cardMeta(p)
 		})),
-		publications: publications.map((r) => ({
-			id: r.id,
-			year: r.year,
-			title: r.title,
-			venue: r.venue?.trim() || null,
-			authors: r.authors?.trim() || null,
-			url: r.url?.trim() || null
-		}))
+		publications
 	};
 };
