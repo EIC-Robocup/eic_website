@@ -179,18 +179,12 @@ Otherwise Supabase sends them to the Site URL.
 ### 5.2 Email templates
 
 Authentication → **Emails** → **Templates**. Replace the body of both **Magic link** and
-**Confirm signup** (a person's first sign in uses "Confirm signup") with:
+**Confirm signup** (a person's first sign in uses "Confirm signup") with the whole of
+`supabase/templates/magic_link.html` (`confirmation.html` is the same). Subject for both:
+`Your EIC Chula sign in link`.
 
-```html
-<h2>Sign in to EIC Chula</h2>
-<p>Use this link to sign in to EIC Chula:</p>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email">Continue to sign in</a></p>
-<p>Or enter this code on the sign in page: <strong>{{ .Token }}</strong></p>
-<p>The link and code work once and expire in one hour. If you did not ask to sign in, ignore this email.</p>
-```
-
-Subject for both: `Your EIC Chula sign in link`. (The same template is in
-`supabase/templates/magic_link.html` and `confirmation.html`.)
+The link in it must stay `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`, and the
+logo is `{{ .SiteURL }}/apple-touch-icon.png`, so the Site URL (5.1) must be the live site.
 
 Why: the link goes to the site's `/auth/confirm` page, which asks for one click before signing
 in. Email scanners such as Microsoft 365 Safe Links open links in emails automatically, and
@@ -265,6 +259,9 @@ The person's GitHub account needs a verified email address that matches the emai
      Google account (the site still checks who has access).
    - Data access: make sure `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`
      are listed.
+   - Branding (needed to publish): home page `https://eicchula.club`, privacy policy
+     `https://eicchula.club/privacy`, terms of service `https://eicchula.club/terms`, authorized
+     domain `eicchula.club`. Both pages are linked from the site footer.
 3. **Clients** → **Create client** → **Web application**:
    - Authorized JavaScript origins: `https://eicchula.club` (and your Vercel address).
    - Authorized redirect URIs: the Supabase callback URL
