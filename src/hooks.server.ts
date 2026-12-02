@@ -2,7 +2,8 @@ import { sequence, type Handle, type HandleServerError } from '@sveltejs/kit/hoo
 
 import { dev } from '$app/env';
 import { DEV_AUTH_EMAIL, VERCEL_ENV } from '$app/env/private';
-import { findAccount, isEditorAccount } from '#lib/server/auth.js';
+import { allowsRoute } from '#lib/server/admin-routes.js';
+import { findAccount } from '#lib/server/auth.js';
 import { createRequestClient } from '#lib/server/supabase.js';
 
 /**
@@ -20,7 +21,6 @@ function isForeignSession(claims: { client_id?: unknown; amr?: unknown }): boole
 const supabase: Handle = async ({ event, resolve }) => {
 	event.locals.supabase = createRequestClient(event);
 	event.locals.account = null;
-	event.locals.editor = null;
 
 	let userPromise: Promise<App.AuthUser | null> | undefined;
 	event.locals.getUser = () => {
@@ -63,10 +63,11 @@ function refuse(status: 401 | 403, message: string): Response {
 }
 
 /**
- * Guard the admin panel. Sets `locals.account` for anyone who may sign in and `locals.editor`
- * for owners and editors. Requests that change data (anything but GET/HEAD) and admin API
- * routes are refused here unless an editor is signed in: 401 when nobody is, 403 for members,
- * who only read the dashboard. Page loads are redirected by the admin layout.
+ * Guard the admin panel. Sets `locals.account` (role and permissions) for anyone who may sign
+ * in. Requests that change data (anything but GET/HEAD) and admin API routes are refused here
+ * unless the account's role opens that route (#lib/server/admin-routes.ts): 401 when nobody is
+ * signed in, 403 otherwise. Page loads are sent to sign in by the admin layout, and every load
+ * and action checks its permission again.
  */
 const admin: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
@@ -84,7 +85,6 @@ const admin: Handle = async ({ event, resolve }) => {
 			console.error('Could not look up the account', err);
 			event.locals.account = null;
 		}
-		event.locals.editor = isEditorAccount(event.locals.account) ? event.locals.account : null;
 	}
 
 	// The public pages' route ids equal their paths. An unmatched path (a 404) is never public.
@@ -93,7 +93,7 @@ const admin: Handle = async ({ event, resolve }) => {
 	const isApi = routeId.startsWith('/admin/(app)/api/') || path.startsWith('/admin/api/');
 	if (!isPublic && (changesData || isApi)) {
 		if (!event.locals.account) return refuse(401, 'Sign in to continue.');
-		if (!event.locals.editor) return refuse(403, 'Only editors can do this.');
+		if (!allowsRoute(event.locals.account.permissions, routeId)) return refuse(403, 'You don’t have access to this.');
 	}
 
 	const response = await resolve(event);

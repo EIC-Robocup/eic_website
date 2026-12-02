@@ -1,7 +1,8 @@
 import { isHttpError } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { UPLOAD_PERMISSIONS } from '#lib/permissions.ts';
+import { requireAnyPermission } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { media } from '#lib/server/db/schema.ts';
 import {
@@ -51,7 +52,7 @@ async function discard(path: string) {
 export const POST: RequestHandler = async ({ request, locals }) => {
 	let editor;
 	try {
-		editor = requireEditor(locals);
+		editor = requireAnyPermission(locals, UPLOAD_PERMISSIONS);
 	} catch (err) {
 		if (isHttpError(err)) return problem(err.status, err.body.message);
 		throw err;

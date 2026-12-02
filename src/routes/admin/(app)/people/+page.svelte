@@ -14,7 +14,8 @@
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
-	import { ACCESS_LABELS, PERSON_KIND_LABELS, displayRole } from '#lib/content/labels.ts';
+	import { PERSON_KIND_LABELS, displayRole } from '#lib/content/labels.ts';
+	import { PERMISSIONS } from '#lib/permissions.ts';
 	import AdminButton from '#lib/components/admin/AdminButton.svelte';
 	import EmptyState from '#lib/components/admin/EmptyState.svelte';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
@@ -35,8 +36,11 @@
 	const teamById = $derived(new Map<string, Team>(data.teams.map((t) => [t.id, t])));
 	const teamOf = (p: Person) => (p.teamId ? (teamById.get(p.teamId) ?? null) : null);
 	const roleOf = (p: Person) => (p.kind === 'advisor' && !p.role?.trim() ? 'Advisor' : displayRole(p.role, teamOf(p)?.name));
-	/** What they can sign in as, or null. ADMIN_EMAILS addresses are always owners. */
-	const accessOf = (p: Person) => (p.alwaysOwner ? ACCESS_LABELS.owner : p.access ? ACCESS_LABELS[p.access] : null);
+	/** The role they sign in with, or null. ADMIN_EMAILS addresses hold every permission. */
+	const roleNames = $derived(new Map(data.roles.map((r) => [r.id, r.name])));
+	const ownerName = $derived(data.roles.find((r) => r.permissions.length === PERMISSIONS.length)?.name ?? 'Owner');
+	const accessOf = (p: Person) =>
+		p.alwaysOwner ? ownerName : p.roleId ? (roleNames.get(p.roleId) ?? p.roleId) : null;
 
 	/* Groups: the filter pills, and the order of the "Everyone" list (as on the People page). */
 	type Group = { value: string; label: string; match: (p: Person) => boolean; reorderable: boolean };
@@ -59,7 +63,7 @@
 		];
 	});
 	const hiddenGroup: Group = { value: 'hidden', label: 'Hidden', match: (p) => !p.visible, reorderable: false };
-	const signInGroup: Group = { value: 'sign-in', label: 'Can sign in', match: (p) => p.access !== null || p.alwaysOwner, reorderable: false };
+	const signInGroup: Group = { value: 'sign-in', label: 'Can sign in', match: (p) => p.roleId !== null || p.alwaysOwner, reorderable: false };
 	const everyone: Group = { value: 'all', label: 'Everyone', match: () => true, reorderable: false };
 
 	/** Everyone in group order, then sort order and name within each group. */
@@ -141,7 +145,7 @@
 	let sheetOpen = $state(false);
 	let draft = $state<PersonDraft>(emptyPerson());
 	/** The open person's sign in as saved, so the sheet knows what this editor may change. */
-	let saved = $state({ email: '', access: '' as PersonDraft['access'], alwaysOwner: false });
+	let saved = $state({ email: '', roleId: '', alwaysOwner: false });
 	let focusAfterClose: string | null = null;
 
 	function toDraft(p: Person): PersonDraft {
@@ -158,13 +162,13 @@
 			photoUrl: p.photoUrl ?? '',
 			visible: p.visible,
 			email: p.email ?? '',
-			access: p.access ?? ''
+			roleId: p.roleId ?? ''
 		};
 	}
 
 	function openPerson(p: Person) {
 		draft = toDraft(p);
-		saved = { email: p.email ?? '', access: p.access ?? '', alwaysOwner: p.alwaysOwner };
+		saved = { email: p.email ?? '', roleId: p.roleId ?? '', alwaysOwner: p.alwaysOwner };
 		focusAfterClose = `[data-person-button="${p.id}"]`;
 		sheetOpen = true;
 	}
@@ -175,7 +179,7 @@
 		if (current.value === 'advisors') next.kind = 'advisor';
 		if (current.value === 'alumni') next.kind = 'alumni';
 		draft = next;
-		saved = { email: '', access: '', alwaysOwner: false };
+		saved = { email: '', roleId: '', alwaysOwner: false };
 		focusAfterClose = '[data-add-person]';
 		sheetOpen = true;
 	}
@@ -391,7 +395,7 @@
 			description={current.value === 'hidden'
 				? 'Everyone is shown on the People page. Turn off Show on the People page to hide someone.'
 				: current.value === 'sign-in'
-					? 'Add someone’s email in their panel to let them sign in. Members get Member access.'
+					? 'Add someone’s email in their panel and pick their role to let them sign in.'
 					: current.value === 'alumni'
 					? 'Set a former member to Alumni to keep them listed after they leave.'
 					: 'Add someone, or pick another group.'}
@@ -414,6 +418,7 @@
 	bind:draft
 	teams={data.teams}
 	viewer={data.viewer}
+	roles={data.roles}
 	legacyRoles={data.legacyRoles}
 	{saved}
 	onsaved={(id) => (focusAfterClose = `[data-person-button="${id}"]`)}

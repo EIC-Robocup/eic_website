@@ -155,8 +155,8 @@ admin panel.
 
 ## 5. Set up sign in
 
-The admin panel accepts GitHub, Google and a passwordless email link. Only people with access
-get in: the site looks every sign in up on the People page (a person's email and their access:
+The admin panel accepts GitHub, Google and a passwordless email link. Only people with a role
+get in: the site looks every sign in up on the People page (a person's email and their role:
 Member, Editor or Owner) and in `ADMIN_EMAILS`. Anyone else is signed out, and their Supabase
 user is deleted unless a person has that email.
 
@@ -286,11 +286,13 @@ Nobody has access on a fresh database. Set the `ADMIN_EMAILS` variable on Vercel
 Vercel guide) to your email, comma separated for several people. Those addresses can always
 sign in, as **owners**.
 
-Everyone else gets access on **Admin → People**: open the person, add the email they sign in
-with, and pick their access. Someone listed as a member gets **Member** (the dashboard and
-Bambuddy). Editors may give Member access; only owners give **Editor** or **Owner**. For
+Everyone else gets a role on **Admin → People**: open the person, add the email they sign in
+with, and pick their role. Someone listed as a member gets **Member** (the dashboard and
+Bambuddy). Editors may give Member; only owners give **Editor** or **Owner**. What each role
+can do is listed in **Admin → Settings → Roles** (stored in the `roles` and `role_permissions`
+tables). For
 someone who shouldn't be listed on the site, add them with "Show on the People page" off.
-Once your own email is on your entry with Owner access you can remove it from `ADMIN_EMAILS`.
+Once your own email is on your entry with the Owner role you can remove it from `ADMIN_EMAILS`.
 
 Editors invited before accounts moved to the People page keep their access from the old
 `editors` table, shown as "Not on People" in **Admin → Settings**, until someone adds their
@@ -345,7 +347,7 @@ that address an owner on a fresh database, where nobody has access yet.
 | Symptom | Fix |
 | --- | --- |
 | Sign in returns to the home page instead of the admin | Add the site's address to Redirect URLs (5.1). |
-| "That email can't sign in here yet" | Add the email to the person on Admin → People and give them access, or add it to `ADMIN_EMAILS`. The GitHub or Google account's email must match. |
+| "That email can't sign in here yet" | Add the email to the person on Admin → People and give them a role, or add it to `ADMIN_EMAILS`. The GitHub or Google account's email must match. |
 | "Too many sign in emails were asked for just now" | A sign in limit was reached (5.3). Wait up to an hour, or sign in with GitHub or Google. If it happens often, check **Logs** on Vercel for "Supabase refused the sign in email", which means Supabase's own email limit (5.3, step 3) is too low. |
 | No sign in email arrives | Set up custom SMTP (5.3). The built-in sender only mails Supabase org members. |
 | Email link says it expired right away | Check the template from 5.2 is in place (both templates). |

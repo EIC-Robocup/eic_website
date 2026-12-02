@@ -10,6 +10,7 @@
 	import Panel from '#lib/components/admin/Panel.svelte';
 	import StatusBadge from '#lib/components/admin/StatusBadge.svelte';
 	import MemberDashboard from '#lib/components/admin/MemberDashboard.svelte';
+	import { can } from '#lib/permissions.ts';
 	import { formatDateTime, isoString, timeAgo } from '#lib/components/admin/sections/time.ts';
 	import type { PageProps } from './$types';
 
@@ -25,59 +26,72 @@
 
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+	// The server sends only the numbers this role may see.
 	const stats = $derived.by(() => {
 		const c = data.counts;
 		if (!c) return [];
-		const years = c.achievements.firstYear && c.achievements.lastYear;
-		return [
-			{
+		const out: { label: string; value: number; note: string; href: string }[] = [];
+		if (c.projects) {
+			out.push({
 				label: 'Projects',
 				value: c.projects.total,
 				note: `${c.projects.published} on the site · ${c.projects.ongoing} ongoing`,
 				href: '/admin/projects'
-			},
-			{
+			});
+		}
+		if (c.posts) {
+			out.push({
 				label: 'Posts',
 				value: c.posts.total,
 				note: `${c.posts.published} published · ${c.posts.scheduled ? `${c.posts.scheduled} scheduled · ` : ''}${plural(c.posts.drafts, 'draft')}`,
 				href: '/admin/posts'
-			},
-			{
+			});
+		}
+		if (c.people) {
+			out.push({
 				label: 'People',
 				value: c.people.total,
 				note: `${c.people.onSite} on the site · ${plural(c.people.teams, 'team')} · ${plural(c.people.advisors, 'advisor')}`,
 				href: '/admin/people'
-			},
-			{
+			});
+		}
+		if (c.achievements) {
+			const a = c.achievements;
+			out.push({
 				label: 'Achievements',
-				value: c.achievements.count,
-				note: years
-					? c.achievements.firstYear === c.achievements.lastYear
-						? `${c.achievements.firstYear}`
-						: `${c.achievements.firstYear} to ${c.achievements.lastYear}`
-					: 'None logged yet',
+				value: a.count,
+				note:
+					a.firstYear && a.lastYear
+						? a.firstYear === a.lastYear
+							? `${a.firstYear}`
+							: `${a.firstYear} to ${a.lastYear}`
+						: 'None logged yet',
 				href: '/admin/lists'
-			}
-		];
+			});
+		}
+		return out;
 	});
 
-	const unread = $derived(data.counts?.messages.unread ?? 0);
+	const unread = $derived(data.counts?.messages?.unread ?? 0);
+	const permissions = $derived(data.account.permissions);
 
-	const quickActions = [
-		{ label: 'New project', href: '/admin/projects/new' },
-		{ label: 'Edit the home page', href: '/admin/pages/home' },
-		{ label: 'Add a team member', href: '/admin/people' },
-		{ label: 'Log an achievement', href: '/admin/lists' }
-	];
+	const quickActions = $derived(
+		[
+			{ label: 'New project', href: '/admin/projects/new', permission: 'projects.edit' as const },
+			{ label: 'Edit the home page', href: '/admin/pages/home', permission: 'pages.edit' as const },
+			{ label: 'Add a team member', href: '/admin/people', permission: 'people.edit' as const },
+			{ label: 'Log an achievement', href: '/admin/lists', permission: 'lists.edit' as const }
+		].filter((action) => can(permissions, action.permission))
+	);
 </script>
 
 {#if data.member}
-	<MemberDashboard name={data.account.name} bambuddy={data.bambuddy} />
+	<MemberDashboard name={data.account.name} role={data.account.role.name} bambuddy={data.bambuddy} />
 {:else}
 	<PageHeader breadcrumb={[{ label: 'Site' }]} title="Dashboard">
 		{#snippet actions()}
 			<AdminButton variant="outline" href="/" external>View website</AdminButton>
-			<AdminButton href="/admin/posts/new">New post</AdminButton>
+			{#if can(permissions, 'posts.edit')}<AdminButton href="/admin/posts/new">New post</AdminButton>{/if}
 		{/snippet}
 	</PageHeader>
 
@@ -185,6 +199,7 @@
 		</Panel>
 
 		<div class="flex min-w-0 flex-[1_1_300px] flex-col gap-6">
+			{#if quickActions.length}
 			<Panel title="Quick actions" padding="sm" class="gap-2.5">
 				<ul class="m-0 flex list-none flex-col gap-2.5 p-0">
 					{#each quickActions as action, i (action.href)}
@@ -201,10 +216,12 @@
 					{/each}
 				</ul>
 			</Panel>
+			{/if}
 
+			{#if can(permissions, 'posts.edit')}
 			<Panel title="Drafts" padding="sm">
 				{#snippet actions()}
-					<StatusBadge label={String(data.counts?.posts.drafts ?? data.drafts.length)} tone="neutral" />
+					<StatusBadge label={String(data.counts?.posts?.drafts ?? data.drafts.length)} tone="neutral" />
 				{/snippet}
 				{#if data.drafts.length}
 					<ul class="m-0 flex list-none flex-col p-0">
@@ -231,6 +248,7 @@
 					</p>
 				{/if}
 			</Panel>
+			{/if}
 		</div>
 	</div>
 {/if}

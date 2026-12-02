@@ -64,17 +64,17 @@ Import with the extension: `#lib/components/admin/PageHeader.svelte`,
 
 ## 2. Actions: the contract
 
-Every load and action starts with `requireEditor(locals)` (or `requireOwner`). It answers 401
-when nobody is signed in (the toast offers to sign in again) and 403 "Only editors can do this."
-for a signed-in member. Pages members may open (the dashboard, Bambuddy) use
-`requireAccount(locals)` instead. Validate on the server. Then:
+Every load and action starts with `requirePermission(locals, '<permission>')` (names in
+`#lib/permissions.ts`; the dashboard uses `requireAccount`). It answers 401 when nobody is
+signed in (the toast offers to sign in again) and 403 "You don’t have access to this." when the
+role lacks the permission. Validate on the server. Then:
 
 | Outcome | Return | What the page shows |
 | --- | --- | --- |
 | Validation problem | `return fail(400, { message: 'Check the highlighted fields.', errors: { title: 'Add a title.' } })` | red toast with `message`, `errors.title` under the field, values kept |
 | Saved | `return { message: 'Project saved.' }` | green toast, page data refreshed, values kept |
 | Created / deleted, go elsewhere | `redirect(303, '/admin/posts/' + id)` | toast from the `success` option (if a string), then navigates |
-| Not allowed / broken | `error(403, 'Only owners can do this.')` (thrown) | red toast; the page stays as it was |
+| Not allowed / broken | `error(403, 'You don’t have access to this.')` (thrown) | red toast; the page stays as it was |
 
 - `errors` keys are the field `name`s. `message` is one plain sentence (no dashes).
 - Call `logActivity(editor, { entityType, entityId, label, action })` after every create,
@@ -84,13 +84,13 @@ for a signed-in member. Pages members may open (the dashboard, Bambuddy) use
 ```ts
 // +page.server.ts
 import { fail } from '@sveltejs/kit';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { logActivity } from '#lib/server/activity.ts';
 import { readBool, readImage, readRows, readTags, readText } from '#lib/components/admin/form-data.ts';
 
 export const actions = {
   save: async ({ request, locals, params }) => {
-    const editor = requireEditor(locals);
+    const editor = requirePermission(locals, 'projects.edit');
     const form = await request.formData();
     const title = readText(form, 'title', { max: 200 });
     const cover = readImage(form, 'cover');

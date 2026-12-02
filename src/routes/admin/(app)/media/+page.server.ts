@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { asc, count, desc, eq } from 'drizzle-orm';
 import { readText, stripNul } from '#lib/components/admin/form-data.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { accountNameFor, requireEditor } from '#lib/server/auth.ts';
+import { accountNameFor, requirePermission } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { media } from '#lib/server/db/schema.ts';
 import { deleteMedia } from '#lib/server/storage.ts';
@@ -15,7 +15,7 @@ const LIMIT = 1000;
 const ALT_MAX = 300;
 
 export const load: PageServerLoad = async ({ locals }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'media.manage');
 
 	const [files, [{ total }]] = await Promise.all([
 		db
@@ -43,7 +43,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 export const actions = {
 	/** Change a file's alt text (used when its Markdown is copied). */
 	alt: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'media.manage');
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 60 });
 		const raw = form.get('alt');
@@ -60,7 +60,7 @@ export const actions = {
 
 	/** Delete the file from Storage, then its row. Pages that still use it show a broken image. */
 	delete: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'media.manage');
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 60 });
 		if (!isUuid(id)) return fail(400, { message: 'Pick a file to delete.' });

@@ -14,7 +14,7 @@ import {
 	slugify
 } from '#lib/components/admin/posts/post-fields.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { accountNameFor, findAccountName, type SessionEditor } from '#lib/server/auth.ts';
+import { accountNameFor, findAccountName, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import {
 	POST_CATEGORIES,
@@ -58,7 +58,7 @@ export type EditorOptions = {
 	featured: { id: string; title: string } | null;
 };
 
-export function blankPost(editor: SessionEditor): EditorPost {
+export function blankPost(editor: SessionAccount): EditorPost {
 	return {
 		id: null,
 		slug: '',
@@ -318,7 +318,7 @@ const secondBefore = (d: Date) => new Date(d.getTime() - 1000);
  * un-features the other (without touching its updated time). Logs the activity.
  */
 export async function savePost(
-	editor: SessionEditor,
+	editor: SessionAccount,
 	id: string | null,
 	read: Extract<ReadResult, { ok: true }>
 ): Promise<SaveResult> {
@@ -426,7 +426,7 @@ export async function savePost(
 }
 
 /** Delete a post and log it. Returns its title, or null when it was already gone. */
-export async function deletePost(editor: SessionEditor, id: string): Promise<string | null> {
+export async function deletePost(editor: SessionAccount, id: string): Promise<string | null> {
 	if (!isUuid(id)) return null;
 	const [row] = await db.delete(posts).where(eq(posts.id, id)).returning({ id: posts.id, title: posts.title });
 	if (!row) return null;

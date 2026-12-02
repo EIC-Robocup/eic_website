@@ -1,5 +1,5 @@
 /**
- * Read queries for the admin dashboard. Admin loads still call requireEditor first.
+ * Read queries for the admin dashboard. Admin loads still check permissions first.
  * These see every row, published or not.
  */
 import { and, asc, count, desc, eq, isNull, max, min, sql } from 'drizzle-orm';

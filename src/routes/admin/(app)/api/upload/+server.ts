@@ -1,6 +1,7 @@
 import { isHttpError } from '@sveltejs/kit';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor, type SessionEditor } from '#lib/server/auth.ts';
+import { UPLOAD_PERMISSIONS } from '#lib/permissions.ts';
+import { requireAnyPermission, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { media } from '#lib/server/db/schema.ts';
 import {
@@ -46,7 +47,7 @@ function readDimension(value: unknown): number | null {
 export const POST: RequestHandler = async ({ request, locals }) => {
 	let editor;
 	try {
-		editor = requireEditor(locals);
+		editor = requireAnyPermission(locals, UPLOAD_PERMISSIONS);
 	} catch (err) {
 		if (isHttpError(err)) return problem(err.status, err.body.message);
 		throw err;
@@ -115,7 +116,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 };
 
 /** The old one-request upload, for small files and clients that post multipart. */
-async function multipartUpload(request: Request, editor: SessionEditor): Promise<Response> {
+async function multipartUpload(request: Request, editor: SessionAccount): Promise<Response> {
 	let form: FormData;
 	try {
 		form = await request.formData();

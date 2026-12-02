@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { readText } from '#lib/components/admin/form-data.ts';
 import { draftFrom, validateProject } from '#lib/components/admin/projects/project-form.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { projects } from '#lib/server/db/schema.ts';
 import { setFlash } from '../flash.ts';
@@ -22,7 +22,7 @@ import type { Actions, PageServerLoad } from './$types';
 const SLUG_TAKEN = 'Another project already uses this address. Pick another one.';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'projects.edit');
 	if (!isUuid(params.id)) error(404, 'This project does not exist. It may have been deleted.');
 
 	const [row] = await db.select().from(projects).where(eq(projects.id, params.id)).limit(1);
@@ -48,7 +48,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 export const actions = {
 	save: async ({ request, locals, params }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'projects.edit');
 		if (!isUuid(params.id)) error(404, 'This project does not exist. It may have been deleted.');
 		const form = await request.formData();
 		const { values, errors } = validateProject(readProjectInput(form));
@@ -71,7 +71,7 @@ export const actions = {
 	},
 
 	delete: async ({ request, locals, params, cookies }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'projects.edit');
 		const form = await request.formData();
 		const id = readText(form, 'id', { max: 60 });
 		if (!isUuid(params.id) || id !== params.id) return fail(400, { message: 'Pick the project to delete.' });

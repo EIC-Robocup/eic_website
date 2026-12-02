@@ -1,6 +1,6 @@
 <!--
 	The admin sidebar (AdminNav design): brand mark, the Site / Content / Library / Tools groups
-	with counts (members get only Dashboard and Bambuddy), and a footer with "View site", the
+	with counts (only the links the account's role opens), and a footer with "View site", the
 	signed-in account and Sign out. Below 768px it becomes the shadcn sidebar's sheet, opened
 	from AdminTopBar. Must sit inside Sidebar.Provider.
 -->
@@ -24,27 +24,19 @@
 	import { useSidebar } from '#lib/components/ui/sidebar/index.js';
 	import AdminButton from './AdminButton.svelte';
 	import BrandMark from './BrandMark.svelte';
-	import { ACCESS_LABELS } from '#lib/content/labels.ts';
-	import type { AccessLevel } from '#lib/server/db/schema.ts';
-	import {
-		ADMIN_NAV,
-		MEMBER_NAV,
-		isActiveAdminPath,
-		type AdminCounts,
-		type AdminNavKey,
-		type AdminNavLink
-	} from './nav.ts';
+	import { isActiveAdminPath, navFor, type AdminCounts, type AdminNavKey, type AdminNavLink } from './nav.ts';
 
 	type Props = {
-		account: { email: string; name: string | null; access: AccessLevel };
-		counts: AdminCounts | null;
+		account: { email: string; name: string | null; role: { name: string }; permissions: readonly string[] };
+		/** Only the badges the role may see. */
+		counts: Partial<AdminCounts> | null;
 		/** Number of editable pages, for the Pages badge. */
 		pageCount?: number;
 	};
 
 	let { account, counts, pageCount }: Props = $props();
 
-	const nav = $derived(account.access === 'member' ? MEMBER_NAV : ADMIN_NAV);
+	const nav = $derived(navFor(account.permissions));
 
 	const sidebar = useSidebar();
 
@@ -79,7 +71,7 @@
 		const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : source.slice(0, 2);
 		return letters.toUpperCase();
 	});
-	const roleLabel = $derived(ACCESS_LABELS[account.access]);
+	const roleLabel = $derived(account.role.name);
 </script>
 
 <Sidebar.Root class="border-line">
@@ -87,7 +79,7 @@
 	<aside aria-label="Admin sidebar" class="flex h-full min-h-0 flex-col">
 		<Sidebar.Header class="gap-0 px-3.5 pt-5 pb-1">
 			<div class="flex items-center justify-between gap-2 px-1.5">
-				<BrandMark href="/admin" sublabel={account.access === 'member' ? 'Members' : undefined} />
+				<BrandMark href="/admin" sublabel="Admin" />
 				{#if sidebar.isMobile}
 					<AdminButton
 						variant="ghost"

@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { ADMIN_EMAILS, DEV_AUTH_EMAIL } from '$app/env/private';
+import { CONTENT_PERMISSIONS, canAny } from '#lib/permissions.ts';
 import { findAccount, normalizeEmail, safeNext } from '#lib/server/auth.ts';
 import { clientLimitKey, hit, isSpent, limitKey, spend, type Limit } from '#lib/server/rate-limit.ts';
 import { authConfigured, createRequestClient } from '#lib/server/supabase.ts';
@@ -193,7 +194,9 @@ export const actions = {
 		// Past the members' share of this hour's emails, a member's request is answered like any
 		// other but sends nothing (EMAIL_LIMITS.memberSends). The response time floor below hides
 		// the extra lookup.
-		const memberHeldBack = access?.access === 'member' && (await isSpent(SENDS_KEY, EMAIL_LIMITS.memberSends));
+		// "Members": roles that can't edit the site; editors keep the rest of the hour's emails.
+		const memberHeldBack =
+			!!access && !canAny(access.permissions, CONTENT_PERMISSIONS) && (await isSpent(SENDS_KEY, EMAIL_LIMITS.memberSends));
 		if (memberHeldBack) console.warn('Sign in email held back: members used their share of this hour’s emails');
 		const invited = access !== null && !memberHeldBack;
 

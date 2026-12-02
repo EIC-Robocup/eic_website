@@ -19,6 +19,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
 
@@ -32,12 +33,42 @@ export const EDITOR_ROLES = ['owner', 'editor'] as const;
 export type EditorRole = (typeof EDITOR_ROLES)[number];
 
 /**
- * What a person with an email may do when they sign in (`people.access`). Members open the
- * admin dashboard and Bambuddy; editors also change the site; owners also manage who can sign
- * in. No access (null) means the email can't sign in.
+ * Roles for signing in: a name and a set of permissions (role_permissions). people.role_id
+ * gives a person one. The permissions code checks are listed in #lib/permissions.ts; the roles
+ * are seeded by a migration (owner, editor, member).
  */
-export const ACCESS_LEVELS = ['owner', 'editor', 'member'] as const;
-export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export const roles = pgTable(
+	'roles',
+	{
+		/** A short slug, e.g. 'editor'. */
+		id: text('id').primaryKey(),
+		name: text('name').notNull(),
+		description: text('description').notNull().default(''),
+		/**
+		 * Has every permission, including ones added later, so someone can always fix roles.
+		 * The owner role; ADMIN_EMAILS get the first such role.
+		 */
+		allPermissions: boolean('all_permissions').notNull().default(false),
+		/** Suggested when an email is added to someone listed as a member. At most one. */
+		isDefault: boolean('is_default').notNull().default(false),
+		sortOrder: integer('sort_order').notNull().default(0),
+		createdAt,
+		updatedAt
+	},
+	(t) => [uniqueIndex('roles_default_idx').on(t.isDefault).where(sql`${t.isDefault}`)]
+).enableRLS();
+
+/** Which role has which permission. Names not in #lib/permissions.ts are ignored. */
+export const rolePermissions = pgTable(
+	'role_permissions',
+	{
+		roleId: text('role_id')
+			.notNull()
+			.references(() => roles.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+		permission: text('permission').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.roleId, t.permission] })]
+).enableRLS();
 
 /**
  * The admin sign in list from before people and accounts were merged. It only counts for
@@ -101,8 +132,8 @@ export const people = pgTable(
 		 * Supabase user to this person. Admin only: never select it in a public query.
 		 */
 		email: text('email').unique(),
-		/** What they may do when signed in; null means they can't sign in. Needs an email. */
-		access: text('access', { enum: ACCESS_LEVELS }),
+		/** Their role when signed in; null means they can't sign in. Needs an email. */
+		roleId: text('role_id').references(() => roles.id, { onUpdate: 'cascade' }),
 		/** Supabase auth user id, recorded at sign in. */
 		userId: uuid('user_id'),
 		lastSignInAt: timestamp('last_sign_in_at', { withTimezone: true }),
@@ -112,8 +143,7 @@ export const people = pgTable(
 	(t) => [
 		check('people_kind_check', sql`${t.kind} in ('member', 'advisor', 'alumni')`),
 		check('people_email_lower_check', sql`${t.email} = lower(btrim(${t.email}))`),
-		check('people_access_check', sql`${t.access} in ('owner', 'editor', 'member')`),
-		check('people_access_email_check', sql`${t.access} is null or ${t.email} is not null`),
+		check('people_role_email_check', sql`${t.roleId} is null or ${t.email} is not null`),
 		index('people_team_idx').on(t.teamId)
 	]
 ).enableRLS();
@@ -365,6 +395,7 @@ export const activity = pgTable(
 ).enableRLS();
 
 export type Editor = typeof editors.$inferSelect;
+export type Role = typeof roles.$inferSelect;
 export type Team = typeof teams.$inferSelect;
 export type Person = typeof people.$inferSelect;
 export type Project = typeof projects.$inferSelect;

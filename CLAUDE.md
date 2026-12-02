@@ -51,8 +51,10 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 - `src/lib/content/sections.ts`: editable page sections (fields + designed default copy).
   Public pages read them through `getPageSections(page)` from `#lib/server/content.ts`; the admin
   Pages editor renders forms from the same field definitions.
-- `src/lib/server/`: `auth.ts` (accounts: `findAccount`, `requireAccount`, `requireEditor`,
-  `requireOwner`), `access.ts` (who may give which access), `bambuddy.ts` (the print farm's
+- `src/lib/permissions.ts`: the permission names code checks (`can`, `canGrant`). Client safe.
+- `src/lib/server/`: `auth.ts` (accounts and roles: `findAccount`, `listRoles`,
+  `requirePermission`, `requireAccount`), `access.ts` (who may give which role),
+  `admin-routes.ts` (the permission each admin route needs), `bambuddy.ts` (the print farm's
   address), `activity.ts`
   (`logActivity` for the dashboard feed), `storage.ts` (the `media` bucket; the browser PUTs
   uploads straight to Storage with a signed URL from `/admin/api/upload`, then calls
@@ -101,20 +103,21 @@ a server dependency, run `pnpm build && pnpm preview:vercel` and load the pages 
 
 ## Admin panel rules
 
-- Accounts live on `people`: `email` (lower case, unique) plus `access` (`owner`, `editor`,
-  `member`, or null for no sign in). Signing in links the verified email to that person
-  (`findAccount` in `auth.ts`). ADMIN_EMAILS are always owners. The old `editors` table only
-  counts for emails not on the People page yet, and a row moves onto the person when someone
-  adds that email. Never select `email`, `access` or `user_id` in a public query.
-- `locals.account` is anyone signed in who may (members too); `locals.editor` is set only for
-  editors and owners. Members may open the dashboard and `/admin/bambuddy` only (the
-  `MEMBER_ROUTES` in the admin layout). The hook answers every non-GET request and every
-  `/admin/api` request from a member with 403, and with 401 when nobody is signed in, so a
-  page members use can't have form actions until the hook allows them.
-- Call `requireEditor(locals)` (or `requireOwner`) at the top of every admin action and load
-  that reads or changes content; `requireAccount(locals)` only for pages members may use. Access
-  changes go through `accessChangeError` in `access.ts`: editors give and take Member only, and
-  nobody changes their own sign in.
+- Role based access. Accounts live on `people`: `email` (lower case, unique) plus `role_id`
+  (null: no sign in). Roles and their permissions are in the `roles` and `role_permissions`
+  tables (seeded: owner, editor, member). Signing in links the verified email to that person
+  (`findAccount`). ADMIN_EMAILS get the role with `all_permissions`. The old `editors` table
+  only counts for emails not on the People page yet. Never select `email`, `role_id` or
+  `user_id` in a public query.
+- Never check a role by name in code: check a permission. `requirePermission(locals, 'posts.edit')`
+  at the top of every admin load and action (`requireAccount` only for the dashboard),
+  `can(permissions, ...)` in components. A new admin route also goes in `admin-routes.ts`: the
+  hook refuses non-GET and `/admin/api` requests the account's role doesn't open (403; 401 when
+  nobody is signed in). Sidebar links name their permission in `nav.ts`.
+- A new permission: add it to `#lib/permissions.ts`, check it, and give it to roles in a
+  migration. Role changes go through `accessChangeError` in `access.ts`: you can only give a
+  role whose permissions are fewer than yours and all yours (`canGrant`), and nobody changes
+  their own sign in.
 - Validate every input on the server (valibot or explicit checks). Return `fail(400, {...})` with
   field messages; show success and errors with toasts (`svelte-sonner`).
 - Call `logActivity(editor, {...})` after every create, update and delete.

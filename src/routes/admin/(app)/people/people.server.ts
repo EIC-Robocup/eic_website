@@ -3,8 +3,8 @@
  * transaction). People are ordered within their group (a team's members, the advisors, the
  * alumni), by sort order then name, the same order as the public People page.
  *
- * A person's email and access decide whether they can sign in. Changes to those go through
- * the rules in #lib/server/access.ts, checked inside the save's transaction.
+ * A person's email and role decide whether they can sign in. Changes to those go through the
+ * rules in #lib/server/access.ts, checked inside the save's transaction.
  */
 import { and, asc, count, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { readBool, readText } from '#lib/components/admin/form-data.ts';
@@ -16,11 +16,11 @@ import {
 	type PersonValues,
 	type TeamValues
 } from '#lib/components/admin/people/person-form.ts';
-import { ACCESS_LABELS } from '#lib/content/labels.ts';
-import { ACCESS_RANK, accessChangeError, actorStillAllowed, lockOwners, removeError } from '#lib/server/access.ts';
-import { isBootstrapEmail, type SessionEditor } from '#lib/server/auth.ts';
+import { covers } from '#lib/permissions.ts';
+import { accessChangeError, actorStillAllowed, lockAccounts, removeError } from '#lib/server/access.ts';
+import { isBootstrapEmail, listRoles, ownerRole, type SessionAccount } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { editors, people, teams, type AccessLevel, type EditorRole, type PersonKind } from '#lib/server/db/schema.ts';
+import { editors, people, teams, type EditorRole, type PersonKind } from '#lib/server/db/schema.ts';
 import { NON_TEAM_SLUGS } from '#lib/server/queries/site.ts';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -53,7 +53,7 @@ export async function listPeople() {
 			visible: people.visible,
 			sortOrder: people.sortOrder,
 			email: people.email,
-			access: people.access
+			roleId: people.roleId
 		})
 		.from(people)
 		.orderBy(asc(people.sortOrder), asc(people.name))
@@ -61,7 +61,7 @@ export async function listPeople() {
 }
 
 /** Emails still on the old editors list (not on the People page yet) and their role there. */
-export async function listLegacyRoles(): Promise<Record<string, AccessLevel>> {
+export async function listLegacyRoles(): Promise<Record<string, string>> {
 	const rows = await db.select({ email: editors.email, role: editors.role }).from(editors);
 	return Object.fromEntries(rows.map((row) => [row.email, row.role]));
 }
@@ -82,7 +82,7 @@ export function readPersonDraft(form: FormData): PersonDraft {
 		photoUrl: t('photoUrl', 4000),
 		visible: readBool(form, 'visible'),
 		email: t('email', 400),
-		access: t('access', 20).replace(/^none$/, '') as PersonDraft['access']
+		roleId: t('roleId', 60).replace(/^none$/, '')
 	};
 }
 
@@ -107,24 +107,24 @@ async function nextSortOrder(tx: Tx, kind: PersonKind, teamId: string | null): P
 }
 
 export type SaveResult =
-	| { ok: true; id: string; accessChanged: boolean }
+	| { ok: true; id: string; accessChanged: boolean; roleName: string | null }
 	| { ok: false; status: number; message: string; errors: Errors };
 
 const reload = { ok: false, status: 409, message: 'Your access changed. Reload the page and try again.' } as const;
 
 /**
  * Add a person (`id` null) at the end of their group, or save one. Moving someone to another
- * group (a new team, or member to alumni) puts them at the end of it. A changed email or
- * access is checked against the sign in rules first. A new email starts a fresh account (no
- * Supabase user or last sign in yet), except an email from the old editors list: that row
- * moves here, with its sign in history, and must keep at least its role.
+ * group (a new team, or member to alumni) puts them at the end of it. A changed email or role
+ * is checked against the sign in rules first. A new email starts a fresh account (no Supabase
+ * user or last sign in yet), except an email from the old editors list: that row moves here,
+ * with its sign in history, and must keep every permission its role had.
  */
-export async function savePerson(id: string | null, values: PersonValues, actor: SessionEditor): Promise<SaveResult> {
+export async function savePerson(id: string | null, values: PersonValues, actor: SessionAccount): Promise<SaveResult> {
 	return db.transaction(async (tx): Promise<SaveResult> => {
-		await lockOwners(tx, id);
+		await lockAccounts(tx, id);
 		const [current] = id
 			? await tx
-					.select({ kind: people.kind, teamId: people.teamId, email: people.email, access: people.access })
+					.select({ kind: people.kind, teamId: people.teamId, email: people.email, roleId: people.roleId })
 					.from(people)
 					.where(eq(people.id, id))
 			: [null];
@@ -132,9 +132,17 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 			return { ok: false, status: 404, message: 'This person was removed. Close the panel and reload the page.', errors: {} };
 		}
 
+		const roles = await listRoles(tx);
+		const roleById = (roleId: string | null | undefined) => roles.find((r) => r.id === roleId) ?? null;
+		const toRole = roleById(values.roleId);
+		if (values.roleId && !toRole) {
+			const message = 'That role no longer exists. Reload the page and pick another.';
+			return { ok: false, status: 400, message, errors: { roleId: message } };
+		}
+
 		const fromEmail = current?.email ?? null;
-		const fromAccess = current?.access ?? null;
-		const accessChanged = fromEmail !== values.email || fromAccess !== values.access;
+		const fromRoleId = current?.roleId ?? null;
+		const accessChanged = fromEmail !== values.email || fromRoleId !== values.roleId;
 		let legacy: { role: EditorRole; userId: string | null; lastSignInAt: Date | null } | undefined;
 		if (accessChanged) {
 			if (values.email) {
@@ -155,18 +163,20 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 						.where(eq(editors.email, values.email))
 						.limit(1)
 				: [];
+			const legacyRole = legacy ? roleById(legacy.role) : null;
 			const refusal = accessChangeError(actor, {
 				fromEmail,
 				toEmail: values.email,
-				fromAccess,
-				toAccess: values.access,
-				legacyRole: legacy?.role ?? null
+				fromRole: roleById(fromRoleId),
+				toRole,
+				legacyRole,
+				ownerRole: ownerRole(roles)
 			});
-			if (refusal) return { ok: false, status: 403, message: refusal, errors: { access: refusal } };
-			if (legacy && ACCESS_RANK[values.access ?? 'none'] < ACCESS_RANK[legacy.role]) {
-				const role = ACCESS_LABELS[legacy.role];
-				const message = `This email is on the old editors list as ${role}. Pick ${role} to keep their access, or remove them in Settings first.`;
-				return { ok: false, status: 400, message, errors: { access: message } };
+			if (refusal) return { ok: false, status: 403, message: refusal, errors: { roleId: refusal } };
+			if (legacyRole && !covers(toRole?.permissions, legacyRole.permissions)) {
+				const name = legacyRole.name;
+				const message = `This email is on the old editors list as ${name}. Pick ${name} to keep their access, or remove them in Settings first.`;
+				return { ok: false, status: 400, message, errors: { roleId: message } };
 			}
 			if (!(await actorStillAllowed(tx, actor))) return { ...reload, errors: {} };
 			if (legacy) await tx.delete(editors).where(eq(editors.email, values.email as string));
@@ -181,7 +191,7 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 		if (!id || !current) {
 			const sortOrder = await nextSortOrder(tx, values.kind, values.teamId);
 			const [row] = await tx.insert(people).values({ ...values, ...account, sortOrder }).returning({ id: people.id });
-			return { ok: true, id: row.id, accessChanged };
+			return { ok: true, id: row.id, accessChanged, roleName: toRole?.name ?? null };
 		}
 		const moved = groupKey(current.kind, current.teamId) !== groupKey(values.kind, values.teamId);
 		const sortOrder = moved ? await nextSortOrder(tx, values.kind, values.teamId) : undefined;
@@ -189,24 +199,26 @@ export async function savePerson(id: string | null, values: PersonValues, actor:
 			.update(people)
 			.set({ ...values, ...account, ...(sortOrder === undefined ? {} : { sortOrder }) })
 			.where(eq(people.id, id));
-		return { ok: true, id, accessChanged };
+		return { ok: true, id, accessChanged, roleName: toRole?.name ?? null };
 	});
 }
 
 export type RemoveResult = { ok: true; name: string } | { ok: false; status: number; message: string };
 
-/** Remove a person. Someone with Editor or Owner access can only be removed by an owner. */
-export async function deletePerson(id: string, actor: SessionEditor): Promise<RemoveResult> {
+/** Remove a person. Someone with a role can only be removed by someone who could give that role. */
+export async function deletePerson(id: string, actor: SessionAccount): Promise<RemoveResult> {
 	return db.transaction(async (tx): Promise<RemoveResult> => {
-		await lockOwners(tx, id);
+		await lockAccounts(tx, id);
 		const [person] = await tx
-			.select({ name: people.name, email: people.email, access: people.access })
+			.select({ name: people.name, email: people.email, roleId: people.roleId })
 			.from(people)
 			.where(eq(people.id, id));
 		if (!person) return { ok: false, status: 404, message: 'This person was already removed.' };
-		const refusal = removeError(actor, person);
+		const roles = await listRoles(tx);
+		const role = roles.find((r) => r.id === person.roleId) ?? null;
+		const refusal = removeError(actor, { email: person.email, role }, ownerRole(roles));
 		if (refusal) return { ok: false, status: 403, message: refusal };
-		if (person.access && !(await actorStillAllowed(tx, actor))) return reload;
+		if (person.roleId && !(await actorStillAllowed(tx, actor))) return reload;
 		await tx.delete(people).where(eq(people.id, id));
 		return { ok: true, name: person.name };
 	});

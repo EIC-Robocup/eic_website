@@ -2,7 +2,7 @@
  * The People admin's form rules, shared by the edit sheet (checks before sending) and the
  * actions (the same checks on the server). Client safe: only type imports from the schema.
  */
-import type { AccessLevel, PersonKind } from '#lib/server/db/schema.ts';
+import type { PersonKind } from '#lib/server/db/schema.ts';
 import { isSafeUrl } from '../form-data.ts';
 import { isUuid, type Errors } from '../lists/rows.ts';
 
@@ -28,8 +28,8 @@ export type PersonDraft = {
 	visible: boolean;
 	/** The email they sign in with, or ''. */
 	email: string;
-	/** What they may do when signed in, or '' for no access. */
-	access: AccessLevel | '';
+	/** Their role when signed in (a role id), or '' for no access. */
+	roleId: string;
 };
 
 export type PersonValues = {
@@ -45,20 +45,11 @@ export type PersonValues = {
 	visible: boolean;
 	/** Lower case. */
 	email: string | null;
-	access: AccessLevel | null;
+	roleId: string | null;
 };
 
-/** ACCESS_LEVELS from the schema (a server module, so only its types can be imported here). */
-export const ACCESS = ['member', 'editor', 'owner'] as const satisfies readonly AccessLevel[];
-
-export function isAccessLevel(value: unknown): value is AccessLevel {
-	return typeof value === 'string' && (ACCESS as readonly string[]).includes(value);
-}
-
-/** The levels an editor may give or take away; owners may set any. */
-export function canSetAccess(viewer: AccessLevel, access: AccessLevel | null): boolean {
-	return viewer === 'owner' || access === null || access === 'member';
-}
+/** What a role id looks like (roles.id). The server checks the role exists. */
+const ROLE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 
 /** The same rule as the login form: something@something.something, no spaces. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -84,7 +75,7 @@ export function emptyPerson(teamId = ''): PersonDraft {
 		photoUrl: '',
 		visible: true,
 		email: '',
-		access: ''
+		roleId: ''
 	};
 }
 
@@ -139,9 +130,9 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 	if (email && (email.length > PERSON_MAX.email || !EMAIL.test(email))) {
 		errors.email = 'Use a full email address, like name@example.com.';
 	}
-	const access = isAccessLevel(draft.access) ? draft.access : null;
-	if (draft.access && !access) errors.access = 'Pick No access, Member, Editor or Owner.';
-	else if (access && !email) errors.email = 'Add their email to let them sign in.';
+	const roleId = ROLE_ID.test(draft.roleId) ? draft.roleId : null;
+	if (draft.roleId && !roleId) errors.roleId = 'Pick a role, or No access.';
+	else if (roleId && !email) errors.email = 'Add their email to let them sign in.';
 
 	return {
 		values: {
@@ -156,7 +147,7 @@ export function validatePerson(draft: PersonDraft, teamIds?: ReadonlySet<string>
 			photoUrl: photoUrl || null,
 			visible: draft.visible,
 			email: email || null,
-			access: email ? access : null
+			roleId: email ? roleId : null
 		},
 		errors
 	};

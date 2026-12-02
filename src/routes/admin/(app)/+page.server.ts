@@ -1,4 +1,5 @@
 import { isPageKey } from '#lib/content/sections.ts';
+import { CONTENT_PERMISSIONS, can, canAny, type Permission } from '#lib/permissions.ts';
 import { requireAccount } from '#lib/server/auth.ts';
 import { bambuddyOrigin } from '#lib/server/bambuddy.ts';
 import {
@@ -80,21 +81,41 @@ type DashboardEdit = {
 	href: string | null;
 };
 
-export const load: PageServerLoad = async ({ locals }) => {
-	requireAccount(locals);
-	const bambuddy = bambuddyOrigin() !== null;
+/** Which permission each dashboard number needs. */
+const COUNT_PERMISSIONS = {
+	projects: 'projects.edit',
+	posts: 'posts.edit',
+	people: 'people.edit',
+	achievements: 'lists.edit',
+	messages: 'inbox.manage'
+} as const satisfies Record<keyof DashboardCounts, Permission>;
 
-	// Members get their own short dashboard: none of the editors' numbers, edits or drafts.
-	if (!locals.editor) {
+export const load: PageServerLoad = async ({ locals }) => {
+	const account = requireAccount(locals);
+	const { permissions } = account;
+	const bambuddy = { allowed: can(permissions, 'bambuddy.use'), ready: bambuddyOrigin() !== null };
+
+	// Roles that can't edit anything (members) get a short dashboard: no numbers, edits or drafts.
+	if (!canAny(permissions, CONTENT_PERMISSIONS)) {
 		return { member: true, bambuddy, counts: null, edits: [] as DashboardEdit[], drafts: [] as DraftPost[], now: new Date() };
 	}
 
-	let counts: DashboardCounts | null = null;
+	let counts: Partial<DashboardCounts> | null = null;
 	let edits: DashboardEdit[] = [];
 	let drafts: DraftPost[] = [];
 	try {
-		const [c, activity, d] = await Promise.all([getDashboardCounts(), listRecentActivity(8), listDraftPosts(5)]);
-		counts = c;
+		const canDrafts = can(permissions, 'posts.edit');
+		const [c, activity, d] = await Promise.all([
+			getDashboardCounts(),
+			listRecentActivity(8),
+			canDrafts ? listDraftPosts(5) : Promise.resolve([])
+		]);
+		// Only the numbers for lists this role can open.
+		counts = Object.fromEntries(
+			(Object.keys(COUNT_PERMISSIONS) as (keyof DashboardCounts)[])
+				.filter((key) => can(permissions, COUNT_PERMISSIONS[key]))
+				.map((key) => [key, c[key]])
+		);
 		drafts = d;
 		edits = activity.map((row) => ({
 			id: row.id,

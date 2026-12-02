@@ -47,8 +47,15 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1796211809329,
-      "tag": "20261202114329_people_accounts",
+      "when": 1796223040883,
+      "tag": "20261202145040_people_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796223042176,
+      "tag": "20261202145042_seed_roles",
       "breakpoints": true
     }
   ]

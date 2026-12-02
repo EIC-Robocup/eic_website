@@ -13,12 +13,15 @@
 
 	const status = $derived(page.status);
 	const notFound = $derived(status === 404);
+	/** A page the account's role doesn't open (requirePermission). */
+	const forbidden = $derived(status === 403);
 
 	// Kit's own messages ("Not Found", "Internal Error") say less than ours; admin loads
 	// throw specific ones ("This post does not exist. It may have been deleted.").
 	const GENERIC = new Set(['Not Found', 'Internal Error', 'Error']);
 	const message = $derived(page.error?.message?.trim() ?? '');
 	const line = $derived.by(() => {
+		if (forbidden) return 'Your role doesn’t open this page. Ask someone who can give roles if you need it.';
 		if (message && !GENERIC.has(message) && status < 500) return message;
 		if (notFound) return 'The link may be old, or the item was deleted.';
 		if (status >= 500) return 'We could not load this page. Try again in a moment.';
@@ -27,6 +30,7 @@
 
 	/** The section the broken link belongs to, e.g. Posts for /admin/posts/<id>. */
 	const section = $derived(
+		!forbidden &&
 		ADMIN_NAV.flatMap((group) => group.links).find(
 			(link) => link.href !== '/admin' && isActiveAdminPath(page.url.pathname, link.href) && page.url.pathname !== link.href
 		)
@@ -35,8 +39,8 @@
 
 <PageHeader
 	breadcrumb={[{ label: `Error ${status}` }]}
-	title={notFound ? 'Page not found' : 'Something went wrong'}
-	documentTitle={notFound ? 'Page not found' : 'Error'}
+	title={notFound ? 'Page not found' : forbidden ? 'No access' : 'Something went wrong'}
+	documentTitle={notFound ? 'Page not found' : forbidden ? 'No access' : 'Error'}
 />
 
 <Panel>

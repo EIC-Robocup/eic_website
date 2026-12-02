@@ -1,7 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { readText } from '#lib/components/admin/form-data.ts';
 import { logActivity } from '#lib/server/activity.ts';
-import { requireEditor } from '#lib/server/auth.ts';
+import { requirePermission } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { projects } from '#lib/server/db/schema.ts';
 import { FLASH_COOKIE } from './flash.ts';
@@ -9,7 +9,7 @@ import { isUuid, moveProject, projectOrder, setFeatured } from './projects.serve
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
-	requireEditor(locals);
+	requirePermission(locals, 'projects.edit');
 
 	const rows = await db
 		.select({
@@ -41,7 +41,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 export const actions = {
 	/** Move a project one place up or down: `target=<id>:up` or `<id>:down`. */
 	move: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'projects.edit');
 		const form = await request.formData();
 		const [id, direction] = readText(form, 'target', { max: 60 }).split(':');
 		if (!isUuid(id) || (direction !== 'up' && direction !== 'down')) {
@@ -58,7 +58,7 @@ export const actions = {
 
 	/** Feature a project on the home page (only one at a time) or stop: `target=<id>:on` or `<id>:off`. */
 	feature: async ({ request, locals }) => {
-		const editor = requireEditor(locals);
+		const editor = requirePermission(locals, 'projects.edit');
 		const form = await request.formData();
 		const [id, state] = readText(form, 'target', { max: 60 }).split(':');
 		if (!isUuid(id) || (state !== 'on' && state !== 'off')) return fail(400, { message: 'Pick a project to feature.' });

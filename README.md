@@ -6,7 +6,7 @@ robotics team behind Walkie and our RoboCup@Home entries. Live at https://eicchu
 - **Public site**: Home, Projects, project pages, People, Blog, About (achievements, archive,
   join, contact), plus an RSS feed at `/rss.xml` and `/sitemap.xml`.
 - **Admin panel** at `/admin`: people sign in with GitHub, Google or an email link. Who may
-  sign in is set on the People page: a person's email and their access (Member, Editor or
+  sign in is set on the People page: a person's email and their role (Member, Editor or
   Owner). Editors and owners edit everything the site shows: page sections, projects, posts,
   people, achievements, archive photos, sponsors, papers and media. Members get a short
   dashboard and `/admin/bambuddy`, which sends them on to the club's print farm (Bambuddy).
